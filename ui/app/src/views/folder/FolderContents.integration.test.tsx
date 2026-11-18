@@ -1,0 +1,196 @@
+// Copyright The Perses Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+import type { FolderItem } from '@perses-dev/client';
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { VirtuosoMockContext } from 'react-virtuoso';
+import { describe, expect, it } from 'vitest';
+
+import { FolderContents } from './FolderContents';
+
+// The real Table uses virtualization. Provide stable viewport
+// dimensions so rows can render in the test environment.
+const VIRTUOSO_DIMENSIONS = {
+  viewportHeight: 600,
+  itemHeight: 50,
+};
+
+const ROOT_URL = '/projects/myproject/folders/root';
+
+const makeFolder = (name: string, items: FolderItem[] = []): FolderItem => ({
+  kind: 'Folder',
+  name,
+  items,
+});
+
+const makeDashboard = (name: string): FolderItem => ({
+  kind: 'Dashboard',
+  name,
+});
+
+const defaultItems: FolderItem[] = [
+  makeFolder('Monitoring', [makeDashboard('Nested Dashboard')]),
+  makeDashboard('Cluster Overview'),
+];
+
+interface RenderOptions {
+  items?: FolderItem[];
+  projectName?: string;
+  rootFolder?: string;
+  folderPath?: readonly string[];
+}
+
+function LocationIndicator(): ReactElement {
+  const { pathname } = useLocation();
+
+  return <span>Current route: {pathname}</span>;
+}
+
+function renderContents({
+  items = defaultItems,
+  projectName = 'myproject',
+  rootFolder = 'root',
+  folderPath = [],
+}: RenderOptions = {}): ReturnType<typeof render> {
+  return render(
+    <VirtuosoMockContext.Provider value={VIRTUOSO_DIMENSIONS}>
+      <MemoryRouter initialEntries={[ROOT_URL]}>
+        <FolderContents items={items} projectName={projectName} rootFolder={rootFolder} folderPath={folderPath} />
+        <LocationIndicator />
+      </MemoryRouter>
+    </VirtuosoMockContext.Provider>,
+  );
+}
+
+describe('FolderContents integration', () => {
+  it('renders folders and dashboards using the real Table', async () => {
+    renderContents();
+
+    expect(screen.getByText('Name')).toBeInTheDocument();
+    expect(screen.getByText('Type')).toBeInTheDocument();
+
+    expect(await screen.findByRole('link', { name: 'Monitoring' })).toBeInTheDocument();
+
+    expect(screen.getByRole('link', { name: 'Cluster Overview' })).toBeInTheDocument();
+
+    expect(screen.getByText('Folder')).toBeInTheDocument();
+    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+  });
+
+  it('shows only immediate children of the selected folder', async () => {
+    renderContents();
+
+    expect(await screen.findByRole('link', { name: 'Monitoring' })).toBeInTheDocument();
+
+    expect(screen.queryByText('Nested Dashboard')).not.toBeInTheDocument();
+  });
+
+  it('navigates to a child folder', async () => {
+    renderContents();
+
+    const link = await screen.findByRole('link', {
+      name: 'Monitoring',
+    });
+
+    expect(link).toHaveAttribute('href', `${ROOT_URL}/Monitoring`);
+
+    await userEvent.click(link);
+
+    expect(screen.getByText(`Current route: ${ROOT_URL}/Monitoring`)).toBeInTheDocument();
+  });
+
+  it('navigates to a dashboard', async () => {
+    renderContents();
+
+    const link = await screen.findByRole('link', {
+      name: 'Cluster Overview',
+    });
+
+    expect(link).toHaveAttribute('href', '/projects/myproject/dashboards/Cluster%20Overview');
+
+    await userEvent.click(link);
+
+    expect(screen.getByText('Current route: /projects/myproject/dashboards/Cluster%20Overview')).toBeInTheDocument();
+  });
+
+  it('builds folder URLs relative to the selected nested folder', async () => {
+    renderContents({
+      items: [makeFolder('child')],
+      folderPath: ['deep', 'deeper'],
+    });
+
+    expect(await screen.findByRole('link', { name: 'child' })).toHaveAttribute('href', `${ROOT_URL}/deep/deeper/child`);
+  });
+
+  it('preserves encoded slashes inside folder names', async () => {
+    renderContents({
+      items: [makeFolder('child')],
+      folderPath: ['shallow', 'SRE / Ops'],
+    });
+
+    const link = await screen.findByRole('link', {
+      name: 'child',
+    });
+
+    expect(link).toHaveAttribute('href', `${ROOT_URL}/shallow/SRE%20%2F%20Ops/child`);
+
+    await userEvent.click(link);
+
+    expect(screen.getByText(`Current route: ${ROOT_URL}/shallow/SRE%20%2F%20Ops/child`)).toBeInTheDocument();
+  });
+
+  it('encodes special characters in resource names', async () => {
+    renderContents({
+      items: [makeFolder('100% CPU'), makeDashboard('CPU / RAM')],
+    });
+
+    expect(await screen.findByRole('link', { name: '100% CPU' })).toHaveAttribute('href', `${ROOT_URL}/100%25%20CPU`);
+
+    expect(screen.getByRole('link', { name: 'CPU / RAM' })).toHaveAttribute(
+      'href',
+      '/projects/myproject/dashboards/CPU%20%2F%20RAM',
+    );
+  });
+
+  it('renders the empty state without the table', () => {
+    renderContents({ items: [] });
+
+    expect(
+      screen.getByRole('heading', {
+        name: 'This folder is empty',
+        level: 2,
+      }),
+    ).toBeInTheDocument();
+
+    expect(screen.getByText('No folders or dashboards to display.')).toBeInTheDocument();
+
+    expect(screen.queryByText('Name')).not.toBeInTheDocument();
+    expect(screen.queryByText('Type')).not.toBeInTheDocument();
+  });
+
+  it('shows a tooltip with the complete folder name', async () => {
+    const name = 'Production Monitoring And Infrastructure Dashboards';
+
+    renderContents({
+      items: [makeFolder(name)],
+    });
+
+    const link = await screen.findByRole('link', { name });
+
+    fireEvent.mouseOver(link);
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(name);
+  });
+});
