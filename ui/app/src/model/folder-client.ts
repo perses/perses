@@ -33,6 +33,8 @@ type FolderListOptions = Omit<UseQueryOptions<FolderResource[], StatusError>, 'q
   metadataOnly?: boolean;
 };
 
+type FolderOptions = Omit<UseQueryOptions<FolderResource, StatusError>, 'queryKey' | 'queryFn'>;
+
 /**
  * Returns the list of folders, optionally filtered by project, name prefix, or metadata-only mode.
  */
@@ -44,6 +46,18 @@ export function useFolderList(options: FolderListOptions): UseQueryResult<Folder
       return getFolders(options.project, options.metadataOnly, name);
     },
     ...restOptions,
+  });
+}
+
+export function useFolder(
+  project: string,
+  name: string,
+  options?: FolderOptions,
+): UseQueryResult<FolderResource, StatusError> {
+  return useQuery<FolderResource, StatusError>({
+    queryKey: [resource, project, name],
+    queryFn: () => getFolder(project, name),
+    ...options,
   });
 }
 
@@ -94,14 +108,19 @@ export function useDeleteFolderMutation(): UseMutationResult<FolderResource, Sta
       return entity;
     },
     onSuccess: (entity: FolderResource) => {
-      queryClient.removeQueries({ queryKey: [resource, entity.metadata.project, entity.metadata.name] });
+      queryClient.removeQueries({
+        queryKey: [resource, entity.metadata.project, entity.metadata.name],
+      });
       return queryClient.invalidateQueries({ queryKey: [resource] });
     },
   });
 }
 
 function createFolder(entity: FolderResource): Promise<FolderResource> {
-  const url = buildURL({ resource: resource, project: entity.metadata.project });
+  const url = buildURL({
+    resource: resource,
+    project: entity.metadata.project,
+  });
   return fetchJson<FolderResource>(url, {
     method: HTTPMethodPOST,
     headers: HTTPHeader,
@@ -117,14 +136,22 @@ function getFolders(project?: string, metadataOnly: boolean = false, name?: stri
   if (name) {
     queryParams.set('name', name);
   }
-  const url = buildURL({ resource: resource, project: project, queryParams: queryParams });
+  const url = buildURL({
+    resource: resource,
+    project: project,
+    queryParams: queryParams,
+  });
   return fetchJson<FolderResource[]>(url, {
     method: HTTPMethodGET,
     headers: HTTPHeader,
   });
 }
 function updateFolder(entity: FolderResource): Promise<FolderResource> {
-  const url = buildURL({ resource: resource, project: entity.metadata.project, name: entity.metadata.name });
+  const url = buildURL({
+    resource: resource,
+    project: entity.metadata.project,
+    name: entity.metadata.name,
+  });
   return fetchJson<FolderResource>(url, {
     method: HTTPMethodPUT,
     headers: HTTPHeader,
@@ -133,9 +160,21 @@ function updateFolder(entity: FolderResource): Promise<FolderResource> {
 }
 
 function deleteFolder(entity: FolderResource): Promise<Response> {
-  const url = buildURL({ resource: resource, project: entity.metadata.project, name: entity.metadata.name });
+  const url = buildURL({
+    resource: resource,
+    project: entity.metadata.project,
+    name: entity.metadata.name,
+  });
   return fetch(url, {
     method: HTTPMethodDELETE,
+    headers: HTTPHeader,
+  });
+}
+
+export function getFolder(project: string, name: string): Promise<FolderResource> {
+  const url = buildURL({ resource, project, name });
+  return fetchJson<FolderResource>(url, {
+    method: HTTPMethodGET,
     headers: HTTPHeader,
   });
 }
