@@ -99,7 +99,9 @@ test.describe("Folder View", () => {
     ).toBeVisible();
 
     await expect(
-      page.locator("#breadcrumbs").getByRole("link", { name: "deep" }),
+      page
+        .locator("#folder-view-breadcrumbs")
+        .getByRole("link", { name: "deep" }),
     ).toHaveAttribute("href", `${ROOT_URL}/deep`);
   });
 
@@ -123,7 +125,7 @@ test.describe("Folder View", () => {
     await expect(page.getByRole("heading", { name: "100% CPU" })).toBeVisible();
 
     await expect(
-      page.locator("#breadcrumbs").getByRole("link", {
+      page.locator("#folder-view-breadcrumbs").getByRole("link", {
         name: "deep",
       }),
     ).toHaveAttribute("href", `${ROOT_URL}/deep`);
@@ -132,7 +134,7 @@ test.describe("Folder View", () => {
   test("navigates through folder breadcrumbs", async ({ page }) => {
     await page.goto(`${ROOT_URL}/deep/SRE%20%2F%20Ops`);
 
-    const breadcrumbs = page.locator("#breadcrumbs");
+    const breadcrumbs = page.locator("#folder-view-breadcrumbs");
 
     // Verify the current folder.
     await expect(
