@@ -142,5 +142,26 @@
         }
       ]
     }
+  },
+  {
+    "kind": "Folder",
+    "metadata": {
+      "name": "tagfilter-folder",
+      "project": "testing",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "version": 0
+    },
+    "spec": {
+      "display": {
+        "name": "TagFilter Folder"
+      },
+      "items": [
+        {
+          "kind": "Dashboard",
+          "name": "tagfilter-jupiter"
+        }
+      ]
+    }
   }
 ]

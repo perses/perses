@@ -12654,5 +12654,91 @@
         }
       ]
     }
+  },
+  {
+    "kind": "Dashboard",
+    "metadata": {
+      "name": "tagfilter-mercury",
+      "project": "testing",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "version": 0,
+      "tags": [
+        "tagfilter-prod",
+        "tagfilter-api"
+      ]
+    },
+    "spec": {
+      "display": {
+        "name": "TagFilter Mercury"
+      },
+      "duration": "1h",
+      "panels": {},
+      "layouts": []
+    }
+  },
+  {
+    "kind": "Dashboard",
+    "metadata": {
+      "name": "tagfilter-venus",
+      "project": "testing",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "version": 0,
+      "tags": [
+        "tagfilter-prod",
+        "tagfilter-web"
+      ]
+    },
+    "spec": {
+      "display": {
+        "name": "TagFilter Venus"
+      },
+      "duration": "1h",
+      "panels": {},
+      "layouts": []
+    }
+  },
+  {
+    "kind": "Dashboard",
+    "metadata": {
+      "name": "tagfilter-earth",
+      "project": "testing",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "version": 0,
+      "tags": [
+        "tagfilter-staging"
+      ]
+    },
+    "spec": {
+      "display": {
+        "name": "TagFilter Earth"
+      },
+      "duration": "1h",
+      "panels": {},
+      "layouts": []
+    }
+  },
+  {
+    "kind": "Dashboard",
+    "metadata": {
+      "name": "tagfilter-jupiter",
+      "project": "testing",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "version": 0,
+      "tags": [
+        "tagfilter-nested"
+      ]
+    },
+    "spec": {
+      "display": {
+        "name": "TagFilter Jupiter"
+      },
+      "duration": "1h",
+      "panels": {},
+      "layouts": []
+    }
   }
 ]
