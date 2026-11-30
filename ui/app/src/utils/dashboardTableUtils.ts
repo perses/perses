@@ -103,7 +103,7 @@ const mapToTableRow = (dashboardResource: DashboardListRow, path: string[]): Das
     displayName: dashboardResource.displayName,
     createdAt: createdAt ? new Date(createdAt) : undefined,
     updatedAt: updatedAt ? new Date(updatedAt) : undefined,
-    tags: dashboardResource.tags,
+    tags: dashboardResource.tags ?? [],
     version: dashboardResource.version,
     project: dashboardResource.project,
     viewedAt: viewedAt ? new Date(viewedAt) : undefined,
@@ -125,7 +125,7 @@ const mapToTableData = (
       project: project,
       path: rootPath,
       displayName: getResourceDisplayName(folder),
-      tags: folder.metadata.tags,
+      tags: folder.metadata.tags ?? [],
       version: folder.metadata.version,
       children: mapFolderItemsToTableRow(folder.spec.items, map, project, buildPath(rootPath, folder.metadata.name)),
     };
@@ -156,6 +156,7 @@ const mapFolderItemsToTableRow = (
             project: project,
             path: parentPath,
             displayName: item.name,
+            tags: [],
             children: item.items
               ? mapFolderItemsToTableRow(item.items, dashboardMap, project, buildPath(parentPath, item.name))
               : [noItemsRow(project, parentPath)],
@@ -181,6 +182,7 @@ const noItemsRow = (project: string, path: string[]): DashboardTreeTableRow => (
   kind: 'NoItems',
   name: '__no_items__',
   displayName: '',
+  tags: [],
   project: project,
   path: path,
 });

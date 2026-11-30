@@ -428,6 +428,33 @@ describe('buildTableRows – flat folders', () => {
   });
 });
 
+describe('buildTableRows – untagged rows', () => {
+  it('normalizes absent tags to [] in every row kind', () => {
+    const folder: FolderResource = {
+      kind: 'Folder',
+      metadata: { name: 'outer', project: 'p', version: 1 },
+      spec: {
+        items: [
+          { kind: 'Dashboard', name: 'in-folder' },
+          { kind: 'Folder', name: 'inner', items: [] },
+        ],
+      },
+    };
+
+    const rows = buildTableRows([folder], new Map());
+    const allRows: DashboardTreeTableRow[] = [];
+    const collect = (list: DashboardTreeTableRow[]): void =>
+      list.forEach((row) => {
+        allRows.push(row);
+        collect(row.children ?? []);
+      });
+    collect(rows);
+
+    expect(new Set(allRows.map((row) => row.kind))).toEqual(new Set(['Folder', 'NoItems']));
+    expect(allRows.every((row) => Array.isArray(row.tags) && row.tags.length === 0)).toBe(true);
+  });
+});
+
 // --- nested folders ----------------------------------------------------------
 
 describe('buildTableRows – nested folders', () => {
