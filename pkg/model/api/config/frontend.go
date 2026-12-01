@@ -58,6 +58,18 @@ type Explorer struct {
 	Enable bool `json:"enable" yaml:"enable"`
 }
 
+type Overlay struct {
+	Enable     bool   `json:"enable" yaml:"enable"`
+	PluginName string `json:"plugin_name" yaml:"plugin_name"`
+}
+
+func (o *Overlay) Verify() error {
+	if o.Enable && len(o.PluginName) == 0 {
+		return fmt.Errorf("frontend.overlay.plugin_name is required when overlay is enabled")
+	}
+	return nil
+}
+
 type Banner struct {
 	Severity string `json:"severity" yaml:"severity"`
 	Message  string `json:"message" yaml:"message"`
@@ -191,4 +203,6 @@ type Frontend struct {
 	Banner *Banner `json:"banner,omitempty" yaml:"banner,omitempty"`
 	// DefaultUserPreferences contains server-wide defaults for user preferences.
 	DefaultUserPreferences *DefaultUserPreferences `json:"default_user_preferences,omitempty" yaml:"default_user_preferences,omitempty"`
+	// Overlay contains the configuration for the global overlay plugin
+	Overlay *Overlay `json:"overlay,omitempty" yaml:"overlay,omitempty"`
 }

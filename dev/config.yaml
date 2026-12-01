@@ -37,6 +37,9 @@ frontend:
   explorer:
     enable: true
   enable_lock_mode: true
+  overlay:
+    enable: true
+    plugin_name: "ChatBot"
 
   important_dashboards:
     - project: "perses"

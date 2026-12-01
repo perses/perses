@@ -128,6 +128,16 @@ export function useIsExplorerEnabled(): boolean {
   return config.frontend.explorer.enable;
 }
 
+export function useIsOverlayEnabled(): boolean {
+  const { config } = useConfigContext();
+  return config.frontend.overlay.enable;
+}
+
+export function useOverlayPluginName(): string {
+  const { config } = useConfigContext();
+  return config.frontend.overlay.plugin_name;
+}
+
 export function useIsKeyboardShortcutsEnabled(): boolean {
   const { config } = useConfigContext();
   return config.frontend.enable_keyboard_shortcuts ?? true;

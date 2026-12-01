@@ -176,6 +176,11 @@ export interface ExplorerConfig {
   enable: boolean;
 }
 
+export interface Overlay {
+  enable: boolean;
+  plugin_name: string;
+}
+
 export type Severity = 'warning' | 'info' | 'error';
 
 export interface Banner {
@@ -200,6 +205,7 @@ export interface FrontendConfig {
   important_dashboards?: DashboardSelector[];
   information?: string;
   explorer: ExplorerConfig;
+  overlay: Overlay;
   time_range?: TimeRangeConfig;
   auto_refresh?: AutoRefreshConfig;
   banner?: Banner;
