@@ -210,4 +210,41 @@ export class AppProjectPage {
   getVariableEditor(): VariableEditor {
     return new VariableEditor(this.variableEditor);
   }
+
+  /**
+   * Types a query into the dashboard list's toolbar search box.
+   * Pass an empty string to clear it.
+   */
+  async searchDashboards(query: string): Promise<void> {
+    const search = this.page.locator(`#${mainDashboardListId}`).getByRole('textbox', { name: 'search table' });
+    await search.fill(query);
+  }
+
+  /**
+   * Opens the Tags column filter dropdown and toggles the given tag values,
+   * then closes the dropdown.
+   */
+  async toggleTagFilters(tags: string[]): Promise<void> {
+    const filterButton = this.page.locator(`#${mainDashboardListId}`).getByRole('button', { name: 'filter column' });
+    await filterButton.click();
+
+    // The dropdown portals outside the list; its checkboxes are uniquely named
+    // by tag, so address them on the page.
+    for (const tag of tags) {
+      await this.page.getByRole('checkbox', { name: tag, exact: true }).click();
+    }
+
+    await this.page.keyboard.press('Escape');
+    await expect(filterButton).toHaveAttribute('aria-expanded', 'false');
+  }
+
+  /**
+   * Locates a dashboard-list row by its exact display name.
+   */
+  dashboardRow(name: string): Locator {
+    return this.page
+      .locator(`#${mainDashboardListId}`)
+      .getByRole('row')
+      .filter({ has: this.page.getByText(name, { exact: true }) });
+  }
 }
