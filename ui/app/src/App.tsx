@@ -12,20 +12,52 @@
 // limitations under the License.
 
 import { Box } from '@mui/material';
+import { PluginLoaderComponent, PluginRegistry, ReactRouterProvider, useListPluginMetadata } from '@perses-dev/plugin-system';
+import type { ReactElement } from 'react';
+import { Suspense } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { ReactElement, Suspense } from 'react';
-import { ReactRouterProvider } from '@perses-dev/plugin-system';
-import Header from './components/Header/Header';
+
 import Footer from './components/Footer';
 import { GlobalShortcuts } from './components/GlobalShortcuts';
-import { ShortcutHelpModal } from './components/ShortcutHelpModal';
-import { DelegatedAuthnErrorRoute, SignInRoute, SignUpRoute } from './model/route';
+import Header from './components/Header/Header';
 import { PersesLoader } from './components/PersesLoader';
-import { useIsKeyboardShortcutsEnabled } from './context/Config';
+import { ShortcutHelpModal } from './components/ShortcutHelpModal';
+import { useIsKeyboardShortcutsEnabled, useIsOverlayEnabled, useOverlayPluginName } from './context/Config';
+import { DelegatedAuthnErrorRoute, SignInRoute, SignUpRoute } from './model/route';
+import { useRemotePluginLoader } from './model/remote-plugin-loader';
 import './i18n/i18n';
 
 function isDashboardViewRoute(pathname: string): boolean {
   return /\/projects\/[a-zA-Z0-9_]+\/dashboards\/[a-zA-Z0-9_]+/.test(pathname);
+}
+
+// Resolves the configured Explore-kind plugin and renders it directly, so it
+// persists across every route instead of only being selectable from /explore.
+function GlobalOverlayPlugin(): ReactElement | null {
+  const pluginName = useOverlayPluginName();
+  const plugins = useListPluginMetadata(['Explore']);
+  const match = plugins.data?.find((plugin) => plugin.spec.name === pluginName);
+
+  if (!match) {
+    return null;
+  }
+
+  return <PluginLoaderComponent plugin={{ name: match.spec.name, moduleName: match.module.name }} />;
+}
+
+function GlobalOverlay(): ReactElement | null {
+  const isOverlayEnabled = useIsOverlayEnabled();
+  const pluginLoader = useRemotePluginLoader();
+
+  if (!isOverlayEnabled) {
+    return null;
+  }
+
+  return (
+    <PluginRegistry pluginLoader={pluginLoader}>
+      <GlobalOverlayPlugin />
+    </PluginRegistry>
+  );
 }
 
 function App(): ReactElement {
@@ -47,6 +79,7 @@ function App(): ReactElement {
           <ShortcutHelpModal />
         </>
       )}
+      <GlobalOverlay />
       {location.pathname !== SignInRoute &&
         location.pathname !== SignUpRoute &&
         location.pathname !== DelegatedAuthnErrorRoute && <Header />}
