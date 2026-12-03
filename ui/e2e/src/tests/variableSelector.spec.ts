@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures/dashboardTest';
 
@@ -23,6 +23,16 @@ test.use({
 function urlValues(page: Page, name: string): string[] {
   const value = new URL(page.url()).searchParams.get(`var-${name}`);
   return value === null ? [] : value.split(',');
+}
+
+/** Chip shown for a selected value of a multi-value list variable; close the list first so the option text does not match too. */
+function chip(page: Page, variableName: string, label: string): Locator {
+  return page.getByTestId(`variable-${variableName}`).getByText(label, { exact: true });
+}
+
+/** The select-all checkbox is the first checkbox in the open list, ahead of the per-option checkboxes. */
+function selectAllCheckbox(page: Page): Locator {
+  return page.getByRole('checkbox').first();
 }
 
 test.describe('Dashboard: Variable selector', () => {
@@ -40,13 +50,14 @@ test.describe('Dashboard: Variable selector', () => {
 
   test('multiple list variable keeps the list open and adds a chip', async ({ page, dashboardPage }) => {
     const region = dashboardPage.getVariable('region');
-    await expect(page.getByRole('button', { name: 'Remove us-east' })).toBeVisible();
+    await expect(chip(page, 'region', 'us-east')).toBeVisible();
 
     await region.click();
     await page.getByRole('option', { name: 'eu-west' }).click();
 
     await expect(page.getByRole('listbox')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Remove eu-west' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(chip(page, 'region', 'eu-west')).toBeVisible();
     await expect.poll(() => urlValues(page, 'region')).toEqual(['us-east', 'eu-west']);
   });
 
@@ -55,7 +66,7 @@ test.describe('Dashboard: Variable selector', () => {
 
     await region.fill('eu');
     await expect(page.getByRole('option')).toHaveCount(3);
-    await page.getByRole('checkbox', { name: 'Select all' }).click();
+    await selectAllCheckbox(page).click();
 
     await expect(region).toHaveValue('eu');
     await expect.poll(() => urlValues(page, 'region')).toEqual(['us-east', 'eu-west', 'eu-central', 'eu-north']);
@@ -66,9 +77,10 @@ test.describe('Dashboard: Variable selector', () => {
 
     await region.click();
     await page.getByRole('option', { name: 'All' }).waitFor();
-    await page.getByRole('checkbox', { name: 'Select all' }).click();
+    await selectAllCheckbox(page).click();
+    await page.keyboard.press('Escape');
 
-    await expect(page.getByRole('button', { name: 'Remove All' })).toBeVisible();
+    await expect(chip(page, 'region', 'All')).toBeVisible();
     await expect.poll(() => urlValues(page, 'region')).toEqual(['$__all']);
   });
 
