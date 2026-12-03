@@ -25,6 +25,7 @@
     "@perses-dev/client": "^0.56.0-beta.3",
     "@perses-dev/components": "^0.56.0-beta.3",
     "@perses-dev/dashboards": "^0.56.0-beta.3",
+    "@perses-dev/design-tokens": "^0.56.0-beta.3",
     "@perses-dev/explore": "^0.56.0-beta.3",
     "@perses-dev/plugin-system": "^0.56.0-beta.3",
     "@perses-dev/spec": "^0.3.0",
