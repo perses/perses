@@ -14,7 +14,8 @@
 import { CssBaseline, ThemeProvider, useMediaQuery } from '@mui/material';
 import type { PersesChartsTheme } from '@perses-dev/components';
 import { ChartsProvider, generateChartsTheme, getTheme, useLocalStorage } from '@perses-dev/components';
-import { ComponentsProvider, ThemeModeProvider, defaultComponents, defaultIcons } from '@perses-dev/components/next';
+import { ComponentsProvider, ThemeModeProvider } from '@perses-dev/components/next';
+import { defaultComponents, defaultIcons } from '@perses-dev/components/next/primitives/defaults';
 import { TOGGLE_THEME_EVENT } from '@perses-dev/dashboards';
 import type { ReactElement } from 'react';
 import React, { createContext, useContext, useEffect, useMemo } from 'react';
