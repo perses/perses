@@ -1919,6 +1919,119 @@
   {
     "kind": "Dashboard",
     "metadata": {
+      "name": "VariableSelector",
+      "project": "testing",
+      "createdAt": "2022-12-21T00:00:00Z",
+      "updatedAt": "2022-12-21T00:00:00Z",
+      "version": 0
+    },
+    "spec": {
+      "duration": "6h",
+      "variables": [
+        {
+          "kind": "ListVariable",
+          "spec": {
+            "name": "region",
+            "display": {
+              "name": "Region",
+              "hidden": false
+            },
+            "allowAllValue": true,
+            "allowMultiple": true,
+            "defaultValue": [
+              "us-east"
+            ],
+            "plugin": {
+              "kind": "StaticListVariable",
+              "spec": {
+                "values": [
+                  {
+                    "label": "eu-west",
+                    "value": "eu-west"
+                  },
+                  {
+                    "label": "eu-central",
+                    "value": "eu-central"
+                  },
+                  {
+                    "label": "eu-north",
+                    "value": "eu-north"
+                  },
+                  {
+                    "label": "us-east",
+                    "value": "us-east"
+                  },
+                  {
+                    "label": "us-west",
+                    "value": "us-west"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "kind": "ListVariable",
+          "spec": {
+            "name": "cluster",
+            "display": {
+              "name": "Cluster",
+              "hidden": false
+            },
+            "allowAllValue": false,
+            "allowMultiple": false,
+            "plugin": {
+              "kind": "StaticListVariable",
+              "spec": {
+                "values": [
+                  {
+                    "label": "prod",
+                    "value": "prod"
+                  },
+                  {
+                    "label": "staging",
+                    "value": "staging"
+                  },
+                  {
+                    "label": "dev",
+                    "value": "dev"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "kind": "TextVariable",
+          "spec": {
+            "name": "namespace",
+            "display": {
+              "name": "Namespace",
+              "hidden": false
+            },
+            "value": "default"
+          }
+        },
+        {
+          "kind": "TextVariable",
+          "spec": {
+            "name": "owner",
+            "display": {
+              "name": "Owner",
+              "hidden": false
+            },
+            "value": "perses",
+            "constant": true
+          }
+        }
+      ],
+      "panels": {},
+      "layouts": []
+    }
+  },
+  {
+    "kind": "Dashboard",
+    "metadata": {
       "name": "MarkdownPanel",
       "createdAt": "2022-12-21T00:00:00Z",
       "updatedAt": "2023-01-26T20:03:02.724739Z",
