@@ -14,11 +14,15 @@
 import { CssBaseline, ThemeProvider, useMediaQuery } from '@mui/material';
 import type { PersesChartsTheme } from '@perses-dev/components';
 import { ChartsProvider, generateChartsTheme, getTheme, useLocalStorage } from '@perses-dev/components';
+import { ComponentsProvider, ThemeModeProvider } from '@perses-dev/components/next';
+import { defaultComponents, defaultIcons } from '@perses-dev/components/next/primitives/defaults';
 import { TOGGLE_THEME_EVENT } from '@perses-dev/dashboards';
 import type { ReactElement } from 'react';
 import React, { createContext, useContext, useEffect, useMemo } from 'react';
 
 import { useConfig } from '../model/config-client';
+import '@perses-dev/design-tokens/css';
+import '@perses-dev/components/next/css';
 
 // app specific echarts option overrides, empty since perses uses default
 // https://apache.github.io/echarts-handbook/en/concepts/style/#theme
@@ -35,7 +39,7 @@ interface DarkModeContext {
 export const DarkModeContext = createContext<DarkModeContext | undefined>(undefined);
 
 /**
- * Acts as theme provider for MUI and allows switching to dark mode.
+ * Acts as theme provider for MUI and the `@perses-dev/components/next` primitives, and allows switching to dark mode.
  */
 export function DarkModeContextProvider(props: { children: React.ReactNode }): ReactElement {
   const browserPrefersDarkMode = useMediaQuery('(prefers-color-scheme: dark)');
@@ -75,7 +79,11 @@ export function DarkModeContextProvider(props: { children: React.ReactNode }): R
     <ThemeProvider theme={theme}>
       <CssBaseline enableColorScheme={true} />
       <ChartsProvider chartsTheme={chartsTheme} enablePinning={true}>
-        <DarkModeContext.Provider value={darkModeContext}>{props.children}</DarkModeContext.Provider>
+        <ThemeModeProvider mode={isDarkModeEnabled ? 'dark' : 'light'}>
+          <ComponentsProvider components={defaultComponents} icons={defaultIcons}>
+            <DarkModeContext.Provider value={darkModeContext}>{props.children}</DarkModeContext.Provider>
+          </ComponentsProvider>
+        </ThemeModeProvider>
       </ChartsProvider>
     </ThemeProvider>
   );
