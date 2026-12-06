@@ -11,7 +11,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { CssBaseline, ThemeProvider, useMediaQuery } from '@mui/material';
+import { CssBaseline, GlobalStyles, ThemeProvider, useMediaQuery } from '@mui/material';
+import type { Theme } from '@mui/material';
 import type { PersesChartsTheme } from '@perses-dev/components';
 import { ChartsProvider, generateChartsTheme, getTheme, useLocalStorage } from '@perses-dev/components';
 import { ComponentsProvider, ThemeModeProvider } from '@perses-dev/components/next';
@@ -27,6 +28,23 @@ import '@perses-dev/components/next/css';
 // app specific echarts option overrides, empty since perses uses default
 // https://apache.github.io/echarts-handbook/en/concepts/style/#theme
 const ECHARTS_THEME_OVERRIDES = {};
+
+/**
+ * Bridge while MUI and the `next` components coexist: the `--perses-*` semantic tokens take the app's MUI palette so
+ * both paths look the same. Keyed on `data-perses-mode` because portaled popups carry the attribute themselves.
+ * Delete together with the MUI theme once the migration is complete.
+ */
+const persesTokenBridge = (theme: Theme): Record<string, Record<string, string>> => ({
+  [`[data-perses-mode='${theme.palette.mode}']`]: {
+    '--perses-bg-default': theme.palette.background.default,
+    '--perses-bg-surface': theme.palette.background.paper,
+    '--perses-bg-overlay': theme.palette.background.paper,
+    '--perses-border-default': theme.palette.divider,
+    '--perses-focus-ring-color': theme.palette.primary.main,
+    '--perses-text-primary': theme.palette.text.primary,
+    '--perses-text-secondary': theme.palette.text.secondary,
+  },
+});
 
 // Also read by loader-theme.js to apply the theme to the loading screen, keep them in sync.
 const DARK_MODE_PREFERENCE_KEY = 'PERSES_ENABLE_DARK_MODE';
@@ -78,6 +96,7 @@ export function DarkModeContextProvider(props: { children: React.ReactNode }): R
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline enableColorScheme={true} />
+      <GlobalStyles styles={persesTokenBridge} />
       <ChartsProvider chartsTheme={chartsTheme} enablePinning={true}>
         <ThemeModeProvider mode={isDarkModeEnabled ? 'dark' : 'light'}>
           <ComponentsProvider components={defaultComponents} icons={defaultIcons}>
