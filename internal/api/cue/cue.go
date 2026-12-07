@@ -66,6 +66,13 @@ func ValueToASTExpr(v cue.Value) (ast.Expr, error) {
 	return expr, nil
 }
 
+// SchemaLanguageVersion is the CUE language version of the schemas served by Perses. The plugin schemas are written for
+// the language versions before v0.18.0: from v0.18.0, the strict embedding would reject the fields declared next to an
+// embedded definition, like `query` in `{#Selector, query: string}`.
+const SchemaLanguageVersion = "v0.17.1"
+
+// Marshal exports the value as the CUE source of a schema served by Perses.
+// The source declares SchemaLanguageVersion, so that it is evaluated the same way whatever the version of CUE used.
 func Marshal(v cue.Value) ([]byte, error) {
 	// generate expr
 	node := v.Syntax(
@@ -81,7 +88,7 @@ func Marshal(v cue.Value) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("could not format CUE value: %w", err)
 	}
-	return data, nil
+	return append(fmt.Appendf(nil, "@version(%q)\n\n", SchemaLanguageVersion), data...), nil
 }
 
 func postprocessSchemaASTNode(n ast.Node) {

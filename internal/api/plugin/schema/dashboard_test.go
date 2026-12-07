@@ -99,6 +99,8 @@ func TestGeneratedDashboardSchemaValidatesDashboards(t *testing.T) {
 	panels, err := generateSchemaDisjunction(ctx, []LoadSchema{
 		loadSchemaFromTestdata(t, "testdata/schemas/panels/first"),
 		loadSchemaFromTestdata(t, "testdata/dashboard_schema/panels/palette"),
+		// its spec embeds definitions next to a field, which the strict embedding of the language v0.18.0 rejects
+		loadSchemaFromTestdata(t, "testdata/schemas/panels/disjunct"),
 	})
 	require.NoError(t, err)
 	variable := loadSchemaFromTestdata(t, "testdata/schemas/variables/first")
@@ -119,10 +121,10 @@ func TestGeneratedDashboardSchemaValidatesDashboards(t *testing.T) {
 	require.NoError(t, dashboardDef.Err())
 
 	// each plugin schema is declared once, as a top-level definition referenced by the dashboard schema
-	for _, def := range []string{"#Plugin_Panel_FirstChart", "#Plugin_Panel_PaletteChart", "#Plugin_Variable_FirstVariable"} {
+	for _, def := range []string{"#Plugin_Panel_FirstChart", "#Plugin_Panel_PaletteChart", "#Plugin_Panel_DisjunctChart", "#Plugin_Variable_FirstVariable"} {
 		assert.True(t, schema.LookupPath(cue.MakePath(cue.Def(def))).Exists(), "expected definition %s", def)
 	}
-	for _, kind := range []string{"FirstChart", "PaletteChart", "FirstVariable"} {
+	for _, kind := range []string{"FirstChart", "PaletteChart", "DisjunctChart", "FirstVariable"} {
 		assert.Equal(t, 1, strings.Count(string(exported), `kind: "`+kind+`"`), "plugin %s should be declared once", kind)
 	}
 
@@ -204,6 +206,17 @@ func TestGeneratedDashboardSchemaValidatesDashboards(t *testing.T) {
 			title: "other panel plugin without definitions",
 			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {"layouts": [], "duration": "1h",
 				"panels": {"p": {"kind": "Panel", "spec": {"display": {"name": "p"}, "plugin": {"kind": "FirstChart", "spec": {"a": "a", "b": {"c": [{"e": "e"}]}}}}}}}}`,
+		},
+		{
+			title: "panel plugin with a field next to embedded definitions",
+			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {"layouts": [], "duration": "1h",
+				"panels": {"p": {"kind": "Panel", "spec": {"display": {"name": "p"}, "plugin": {"kind": "DisjunctChart", "spec": {"a": "a", "c": "c"}}}}}}}`,
+		},
+		{
+			title: "panel plugin with embedded definitions and an unknown field",
+			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {"layouts": [], "duration": "1h",
+				"panels": {"p": {"kind": "Panel", "spec": {"display": {"name": "p"}, "plugin": {"kind": "DisjunctChart", "spec": {"a": "a", "c": "c", "unknown": true}}}}}}}`,
+			wantErr: true,
 		},
 	}
 	for _, test := range testSuite {

@@ -20,6 +20,7 @@ import (
 	"cuelang.org/go/cue"
 	"cuelang.org/go/cue/ast"
 	"cuelang.org/go/cue/cuecontext"
+	"cuelang.org/go/cue/parser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -67,6 +68,25 @@ func TestCueValueToHTTPDataValidValue(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEmpty(t, data)
 	assert.Contains(t, string(data), "kind")
+}
+
+func TestMarshalDeclaresSchemaLanguageVersion(t *testing.T) {
+	// `b` is declared next to the embedded definition #A, which the strict embedding of the language v0.18.0 rejects.
+	f, err := parser.ParseFile("schema.cue", "#A: {a: string}\n#B: {#A, b: string}\n", parser.Version(SchemaLanguageVersion))
+	require.NoError(t, err)
+	ctx := cuecontext.New()
+	v := ctx.BuildFile(f)
+	require.NoError(t, v.Err())
+
+	data, err := Marshal(v)
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(string(data), `@version("v0.17.1")`+"\n"), "unexpected schema:\n%s", data)
+
+	// Like `cue vet`, the schema is compiled with the latest language version by default.
+	schema := ctx.CompileBytes(data)
+	require.NoError(t, schema.Err())
+	b := schema.LookupPath(cue.ParsePath("#B"))
+	assert.NoError(t, b.Unify(ctx.CompileString(`{a: "a", b: "b"}`)).Validate(cue.Concrete(true)))
 }
 
 func TestCueValueToHTTPDataRemoveExplicitErrorComment(t *testing.T) {

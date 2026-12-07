@@ -156,11 +156,12 @@ func generateDashboardCueValue(ctx *cue.Context, plugins map[specPlugin.Kind]sch
 	// FillPath: the references of the disjunctions to the plugin definitions (e.g. `#Plugin_Panel_X.spec`) are then
 	// kept as references in the exported schema, instead of being replaced by the plugin schemas.
 	// declare the plugin definitions at the root, next to #Dashboard, so that the plugin disjunctions can reference them
-	var patch []ast.Decl
+	var definitions []ast.Decl
 	for _, kind := range slices.Sorted(maps.Keys(plugins)) {
-		patch = append(patch, plugins[kind].definitions...)
+		definitions = append(definitions, plugins[kind].definitions...)
 	}
 	var dashboardFields []ast.Decl
+	// The hidden labels compiled by BuildExpr belong to the anonymous package "_", like the hidden selectors.
 	setPlugins := func(structSelector cue.Selector, field cue.Selector, expr ast.Expr) {
 		dashboardFields = append(dashboardFields, &ast.Field{
 			Label: ast.NewIdent(structSelector.String()),
@@ -268,9 +269,12 @@ func generateDashboardCueValue(ctx *cue.Context, plugins map[specPlugin.Kind]sch
 	}
 
 	result := dashSpec
+	// #Dashboard comes first, so that it is still exported before the plugin definitions.
+	var patch []ast.Decl
 	if len(dashboardFields) > 0 {
 		patch = append(patch, &ast.Field{Label: ast.NewIdent(dashboardDefinitionName), Value: &ast.StructLit{Elts: dashboardFields}})
 	}
+	patch = append(patch, definitions...)
 	if len(patch) > 0 {
 		pluginPatch := ctx.BuildExpr(&ast.StructLit{Elts: patch})
 		if err := pluginPatch.Err(); err != nil {
