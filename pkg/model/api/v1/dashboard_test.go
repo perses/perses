@@ -523,6 +523,57 @@ func TestUnmarshalDashboardError(t *testing.T) {
 `,
 			err: fmt.Errorf("spec cannot be empty"),
 		},
+		{
+			title: "missing panel referenced by a grid",
+			jason: `
+{
+  "kind": "Dashboard",
+  "metadata": {"name": "test", "project": "perses"},
+  "spec": {
+    "panels": {},
+    "layouts": [
+      {
+        "kind": "Grid",
+        "spec": {"items": [{"x": 0, "y": 0, "width": 6, "height": 6, "content": {"$ref": "#/spec/panels/missing"}}]}
+      }
+    ]
+  }
+}
+`,
+			err: fmt.Errorf("no panel found for ref \"missing\""),
+		},
+		{
+			title: "missing panel referenced by a grid inside a tab",
+			jason: `
+{
+  "kind": "Dashboard",
+  "metadata": {"name": "test", "project": "perses"},
+  "spec": {
+    "panels": {},
+    "layouts": [
+      {
+        "kind": "Tabs",
+        "spec": {
+          "tabs": [
+            {"name": "overview", "layouts": []},
+            {
+              "name": "details",
+              "layouts": [
+                {
+                  "kind": "Grid",
+                  "spec": {"items": [{"x": 0, "y": 0, "width": 6, "height": 6, "content": {"$ref": "#/spec/panels/missing"}}]}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+`,
+			err: fmt.Errorf("no panel found for ref \"missing\""),
+		},
 	}
 	for _, test := range testSuite {
 		t.Run(test.title, func(t *testing.T) {
@@ -530,4 +581,43 @@ func TestUnmarshalDashboardError(t *testing.T) {
 			assert.Equal(t, test.err, json.Unmarshal([]byte(test.jason), &result))
 		})
 	}
+}
+
+func TestUnmarshalDashboardSetsReferencesInsideTabs(t *testing.T) {
+	jsonDashboard := `
+{
+  "kind": "Dashboard",
+  "metadata": {"name": "test", "project": "perses"},
+  "spec": {
+    "panels": {
+      "MyPanel": {"kind": "Panel", "spec": {"display": {"name": "My Panel"}, "plugin": {"kind": "Markdown", "spec": {"text": "hello"}}}}
+    },
+    "layouts": [
+      {
+        "kind": "Tabs",
+        "spec": {
+          "tabs": [
+            {
+              "name": "overview",
+              "layouts": [
+                {
+                  "kind": "Grid",
+                  "spec": {"items": [{"x": 0, "y": 0, "width": 6, "height": 6, "content": {"$ref": "#/spec/panels/MyPanel"}}]}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+`
+	result := Dashboard{}
+	assert.NoError(t, json.Unmarshal([]byte(jsonDashboard), &result))
+	tabs, ok := result.Spec.Layouts[0].Spec.(*dashboard.TabLayoutSpec)
+	assert.True(t, ok)
+	grid, ok := tabs.Tabs[0].Layouts[0].Spec.(*dashboard.GridLayoutSpec)
+	assert.True(t, ok)
+	assert.Same(t, result.Spec.Panels["MyPanel"], grid.Items[0].Content.Object)
 }

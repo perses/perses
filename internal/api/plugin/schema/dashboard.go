@@ -130,7 +130,7 @@ func dashboardToCue(ctx *cue.Context) (cue.Value, error) {
 	if err := gridLayoutSpec.Err(); err != nil {
 		return cue.Value{}, fmt.Errorf("could not build grid layout spec schema: %w", err)
 	}
-	final = final.FillPath(cue.MakePath(dashboardDefSelector, layoutHidSelector, specSelector), gridLayoutSpec)
+	final = final.FillPath(cue.MakePath(dashboardDefSelector, layoutHidSelector), layoutExpr)
 
 	if validateErr := final.Validate(dashboardCueValidationOptions...); validateErr != nil {
 		// retrieve the full error detail to provide better insights to the end user:
@@ -144,6 +144,38 @@ func dashboardToCue(ctx *cue.Context) (cue.Value, error) {
 		return cue.Value{}, fmt.Errorf("failed to validate dashboard schema: %s", fullErrStr)
 	}
 	return final, nil
+}
+
+// layoutToCueExpr binds each layout kind to its spec, as the Go Layout type declares the spec as `any`.
+func layoutToCueExpr(ctx *cue.Context) (ast.Expr, error) {
+	gridLayoutSpec := ctx.EncodeType(dashboard.GridLayoutSpec{})
+	if err := gridLayoutSpec.Err(); err != nil {
+		return nil, fmt.Errorf("could not build grid layout spec schema: %w", err)
+	}
+	gridLayout := ctx.CompileString(fmt.Sprintf("{kind: %q}", dashboard.KindGridLayout)).FillPath(cue.MakePath(specSelector), gridLayoutSpec)
+	if err := gridLayout.Err(); err != nil {
+		return nil, fmt.Errorf("could not build grid layout schema: %w", err)
+	}
+
+	tabLayoutSpec := ctx.EncodeType(dashboard.TabLayoutSpec{})
+	if err := tabLayoutSpec.Err(); err != nil {
+		return nil, fmt.Errorf("could not build tabs layout spec schema: %w", err)
+	}
+	tabLayoutSpec = tabLayoutSpec.FillPath(cue.MakePath(layoutHidSelector), gridLayout)
+	tabsLayout := ctx.CompileString(fmt.Sprintf("{kind: %q}", dashboard.KindTabLayout)).FillPath(cue.MakePath(specSelector), tabLayoutSpec)
+	if err := tabsLayout.Err(); err != nil {
+		return nil, fmt.Errorf("could not build tabs layout schema: %w", err)
+	}
+
+	gridLayoutExpr, err := apiCue.ValueToASTExpr(gridLayout)
+	if err != nil {
+		return nil, fmt.Errorf("could not process grid layout schema: %w", err)
+	}
+	tabsLayoutExpr, err := apiCue.ValueToASTExpr(tabsLayout)
+	if err != nil {
+		return nil, fmt.Errorf("could not process tabs layout schema: %w", err)
+	}
+	return &ast.BinaryExpr{Op: token.OR, X: gridLayoutExpr, Y: tabsLayoutExpr}, nil
 }
 
 func generateDashboardCueValue(ctx *cue.Context, plugins map[specPlugin.Kind]schemaDisjunction) (cue.Value, error) {

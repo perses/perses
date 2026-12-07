@@ -30,6 +30,7 @@ import (
 	"github.com/perses/common/set"
 	apiinterface "github.com/perses/perses/internal/api/interface"
 	"github.com/perses/perses/internal/api/plugin/migrate/grafana"
+	v2 "github.com/perses/perses/internal/api/plugin/migrate/grafana/v2"
 	"github.com/perses/perses/internal/api/plugin/schema"
 	v1 "github.com/perses/perses/pkg/model/api/v1"
 	"github.com/perses/spec/go/common"
@@ -349,6 +350,9 @@ func (m *completeMigration) migrateGrid(grafanaDashboard *grafana.Dashboard) []d
 	}
 
 	result = append(result, orphansGrid)
+	// 1-based Grafana row order of each layout of result (0 for the orphans), to dispatch them in the tabs
+	rowOrders := []int{0}
+	rowOrder := 0
 
 	for i, panel := range grafanaDashboard.Panels {
 		if panel.Type != grafana.PanelRowType {
@@ -367,6 +371,7 @@ func (m *completeMigration) migrateGrid(grafanaDashboard *grafana.Dashboard) []d
 			}
 			orphansGridSpec.Items = append(orphansGridSpec.Items, item)
 		} else {
+			rowOrder++
 			gridSpec := &dashboard.GridLayoutSpec{
 				Display: &dashboard.GridLayoutDisplay{
 					Title: panel.Title,
@@ -398,14 +403,44 @@ func (m *completeMigration) migrateGrid(grafanaDashboard *grafana.Dashboard) []d
 			}
 			if len(gridSpec.Items) > 0 {
 				result = append(result, grid)
+				rowOrders = append(rowOrders, rowOrder)
 			}
 		}
 	}
 	if len(orphansGridSpec.Items) == 0 {
 		// Since no orphan panel was found, we can remove the orphans grid
 		result = result[1:]
+		rowOrders = rowOrders[1:]
+	}
+	if len(grafanaDashboard.PersesTabs) > 0 {
+		return []dashboard.Layout{migrateTabs(grafanaDashboard.PersesTabs, result, rowOrders)}
 	}
 	return result
+}
+
+// migrateTabs puts each panel group in the tab whose row range (from its row to the next tab's row) holds it.
+func migrateTabs(grafanaTabs []v2.Tab, grids []dashboard.Layout, rowOrders []int) dashboard.Layout {
+	spec := &dashboard.TabLayoutSpec{Tabs: make([]dashboard.TabItem, 0, len(grafanaTabs))}
+	usedNames := make(map[string]bool, len(grafanaTabs))
+	for i, grafanaTab := range grafanaTabs {
+		name := tabNameFromLabel(grafanaTab.Title, usedNames)
+		usedNames[name] = true
+		tab := dashboard.TabItem{Name: name, Layouts: []dashboard.Layout{}}
+		if len(grafanaTab.Title) > 0 {
+			tab.Display = &common.Display{Name: grafanaTab.Title}
+		}
+		isLast := i+1 == len(grafanaTabs)
+		for j, grid := range grids {
+			// orphans (not expected) go in the first tab, so no panel is lost
+			afterTabStart := i == 0 || rowOrders[j] >= grafanaTab.FirstRow
+			beforeNextTab := isLast || rowOrders[j] < grafanaTabs[i+1].FirstRow
+			if afterTabStart && beforeNextTab {
+				tab.Layouts = append(tab.Layouts, grid)
+			}
+		}
+		spec.Tabs = append(spec.Tabs, tab)
+	}
+	return dashboard.Layout{Kind: dashboard.KindTabLayout, Spec: spec}
 }
 
 type queryInstance struct {

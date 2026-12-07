@@ -32,12 +32,22 @@ import (
 	layout: dashboard.#Layout
 	panels: [string]: dashboard.#Panel
 }
+
+// output of the `tabs` package, instead of #panelGroups
+#tabs?: {
+	layout: dashboard.#Layout
+	panels: [string]: dashboard.#Panel
+}
+
+if #tabs != _|_ {
+	#noPanelGroupsWithTabs: len(#panelGroups) & 0
+}
 #variables?: [...dashboard.#Variable]
 #datasources?: [string]: datasource.#Spec
 #duration?:        string
 #refreshInterval?: string
 
-// output: the dashboard in the format expected by Perses 
+// output: the dashboard in the format expected by Perses
 v1.#Dashboard & {
 	metadata: {
 		name: #name
@@ -55,8 +65,14 @@ v1.#Dashboard & {
 		if #variables != _|_ {
 			variables: #variables
 		}
-		panels: {for group in #panelGroups {group.panels}}
-		layouts: [for group in #panelGroups {group.layout}]
+		if #tabs == _|_ {
+			panels: {for group in #panelGroups {group.panels}}
+			layouts: [for group in #panelGroups {group.layout}]
+		}
+		if #tabs != _|_ {
+			panels: #tabs.panels
+			layouts: [#tabs.layout]
+		}
 		if #duration != _|_ {
 			duration: #duration
 		}

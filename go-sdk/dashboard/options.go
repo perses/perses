@@ -20,6 +20,7 @@ import (
 	"github.com/perses/perses/go-sdk/annotation"
 	"github.com/perses/perses/go-sdk/datasource"
 	panelgroup "github.com/perses/perses/go-sdk/panel-group"
+	"github.com/perses/perses/go-sdk/tab"
 	"github.com/perses/perses/go-sdk/variable"
 	variablegroup "github.com/perses/perses/go-sdk/variable-group"
 	"github.com/perses/spec/go/common"
@@ -137,62 +138,14 @@ func validateDashboardTimezone(tz string) error {
 
 func AddPanelGroup(title string, options ...panelgroup.Option) Option {
 	return func(builder *Builder) error {
-		r, err := panelgroup.New(title, options...)
+		if hasTabs(builder) {
+			return fmt.Errorf("cannot add panel group %q: the dashboard uses tabs, panel groups must be added inside tabs", title)
+		}
+		layout, err := buildPanelGroup(builder, title, nil, fmt.Sprintf("%d", len(builder.Dashboard.Spec.Layouts)), options...)
 		if err != nil {
 			return err
 		}
-
-		if r.PanelsWidth < 1 || r.PanelsWidth > 24 {
-			return fmt.Errorf("panel group %q: panel width must be between 1 and 24, got %d", r.Title, r.PanelsWidth)
-		}
-
-		if builder.Dashboard.Spec.Layouts == nil {
-			builder.Dashboard.Spec.Layouts = []dashboard.Layout{}
-		}
-
-		if builder.Dashboard.Spec.Panels == nil {
-			builder.Dashboard.Spec.Panels = make(map[string]*dashboard.Panel)
-		}
-
-		gridLayoutSpec := dashboard.GridLayoutSpec{
-			Display: &dashboard.GridLayoutDisplay{
-				Title: r.Title,
-			},
-			Items:          []dashboard.GridItem{},
-			RepeatVariable: r.RepeatVariable,
-		}
-
-		gridLayoutSpec.Display.Collapse = buildCollapsedSpec(r.IsCollapsed)
-
-		// Same layout as the CUE SDK (cue/dac-utils/panelgroup): panels wrap to a new line
-		// after panelsPerLine panels, so a line never exceeds the 24 columns of the grid.
-		maxPanelsPerLine := 24 / r.PanelsWidth
-		panelsPerLine := maxPanelsPerLine
-		if r.PanelsPerLine > 0 {
-			panelsPerLine = min(r.PanelsPerLine, maxPanelsPerLine)
-		}
-
-		for i := range r.Panels {
-			panelRef := fmt.Sprintf("%d_%d", len(builder.Dashboard.Spec.Layouts), i)
-			x := (i % panelsPerLine) * r.PanelsWidth
-			y := (i / panelsPerLine) * r.PanelsHeight
-			gridLayoutSpec.Items = append(gridLayoutSpec.Items, dashboard.GridItem{
-				X:      x,
-				Y:      y,
-				Width:  r.PanelsWidth,
-				Height: r.PanelsHeight,
-				Content: &common.JSONRef{
-					Ref: fmt.Sprintf("#/spec/panels/%s", panelRef),
-				},
-			})
-			builder.Dashboard.Spec.Panels[panelRef] = &r.Panels[i]
-		}
-
-		builder.Dashboard.Spec.Layouts = append(builder.Dashboard.Spec.Layouts, dashboard.Layout{
-			Kind: "Grid",
-			Spec: gridLayoutSpec,
-		})
-
+		builder.Dashboard.Spec.Layouts = append(builder.Dashboard.Spec.Layouts, layout)
 		return nil
 	}
 }
@@ -201,59 +154,189 @@ func AddPanelGroup(title string, options ...panelgroup.Option) Option {
 // It introduces a new API for specifying the exact layout of panels within a group.
 func AddCustomPanelGroup(title string, positions []GridItem, options ...panelgroup.Option) Option {
 	return func(builder *Builder) error {
-		r, err := panelgroup.New(title, options...)
+		if hasTabs(builder) {
+			return fmt.Errorf("cannot add panel group %q: the dashboard uses tabs, panel groups must be added inside tabs", title)
+		}
+		if positions == nil {
+			positions = []GridItem{}
+		}
+		layout, err := buildPanelGroup(builder, title, positions, fmt.Sprintf("%d", len(builder.Dashboard.Spec.Layouts)), options...)
+		if err != nil {
+			return err
+		}
+		builder.Dashboard.Spec.Layouts = append(builder.Dashboard.Spec.Layouts, layout)
+		return nil
+	}
+}
+
+// AddTab switches the dashboard to the tabs layout, so it can't be combined with AddPanelGroup or AddCustomPanelGroup.
+// The name is the tab identifier used in URLs: a valid Perses name, unique within the dashboard.
+// Panel keys are "<tab index>_<panel group index>_<panel index>".
+func AddTab(name string, options ...tab.Option) Option {
+	return func(builder *Builder) error {
+		if len(builder.Dashboard.Spec.Layouts) > 0 && !hasTabs(builder) {
+			return fmt.Errorf("cannot add tab %q: the dashboard has panel groups, panel groups must be added inside tabs", name)
+		}
+		if err := common.ValidateID(name); err != nil {
+			return fmt.Errorf("invalid tab name %q: %w", name, err)
+		}
+		t, err := tab.New(name, options...)
 		if err != nil {
 			return err
 		}
 
-		if len(positions) != len(r.Panels) {
-			return fmt.Errorf("number of positions (%d) must match number of panels (%d)", len(positions), len(r.Panels))
+		spec := dashboard.TabLayoutSpec{Tabs: []dashboard.TabItem{}}
+		if hasTabs(builder) {
+			if spec, err = tabsLayoutSpec(builder); err != nil {
+				return fmt.Errorf("cannot add tab %q: %w", name, err)
+			}
+		}
+		for _, existing := range spec.Tabs {
+			if existing.Name == name {
+				return fmt.Errorf("tab %q already exists", name)
+			}
 		}
 
-		if builder.Dashboard.Spec.Layouts == nil {
-			builder.Dashboard.Spec.Layouts = []dashboard.Layout{}
+		item := dashboard.TabItem{Name: name, Layouts: make([]dashboard.Layout, 0, len(t.PanelGroups))}
+		if t.DisplayName != "" || t.Description != "" {
+			item.Display = &common.Display{Name: t.DisplayName, Description: t.Description}
 		}
-
-		if builder.Dashboard.Spec.Panels == nil {
-			builder.Dashboard.Spec.Panels = make(map[string]*dashboard.Panel)
+		tabIndex := len(spec.Tabs)
+		for groupIndex, group := range t.PanelGroups {
+			var positions []GridItem
+			if group.Positions != nil {
+				positions = make([]GridItem, 0, len(group.Positions))
+				for _, position := range group.Positions {
+					positions = append(positions, GridItem{X: position.X, Y: position.Y, W: position.W, H: position.H})
+				}
+			}
+			layout, err := buildPanelGroup(builder, group.Title, positions, fmt.Sprintf("%d_%d", tabIndex, groupIndex), group.Options...)
+			if err != nil {
+				return fmt.Errorf("tab %q: %w", name, err)
+			}
+			item.Layouts = append(item.Layouts, layout)
 		}
-
-		layoutIdx := len(builder.Dashboard.Spec.Layouts)
-		gridItems := make([]dashboard.GridItem, 0, len(r.Panels))
-
-		for i := range r.Panels {
-			panelRef := fmt.Sprintf("%d_%d", layoutIdx, i)
-			builder.Dashboard.Spec.Panels[panelRef] = &r.Panels[i]
-
-			gi := positions[i]
-			gridItems = append(gridItems, dashboard.GridItem{
-				X:      gi.X,
-				Y:      gi.Y,
-				Width:  gi.W,
-				Height: gi.H,
-				Content: &common.JSONRef{
-					Ref: fmt.Sprintf("#/spec/panels/%s", panelRef),
-				},
-			})
-		}
-
-		gridLayoutSpec := dashboard.GridLayoutSpec{
-			Display: &dashboard.GridLayoutDisplay{
-				Title: r.Title,
-			},
-			Items:          gridItems,
-			RepeatVariable: r.RepeatVariable,
-		}
-
-		gridLayoutSpec.Display.Collapse = buildCollapsedSpec(r.IsCollapsed)
-
-		builder.Dashboard.Spec.Layouts = append(builder.Dashboard.Spec.Layouts, dashboard.Layout{
-			Kind: "Grid",
-			Spec: gridLayoutSpec,
-		})
-
+		spec.Tabs = append(spec.Tabs, item)
+		builder.Dashboard.Spec.Layouts = []dashboard.Layout{{Kind: dashboard.KindTabLayout, Spec: spec}}
 		return nil
 	}
+}
+
+// DefaultTab sets the tab displayed by default (the first tab otherwise). It can be set before or after AddTab.
+func DefaultTab(name string) Option {
+	return func(builder *Builder) error {
+		builder.defaultTabName = name
+		return nil
+	}
+}
+
+func hasTabs(builder *Builder) bool {
+	layouts := builder.Dashboard.Spec.Layouts
+	return len(layouts) > 0 && layouts[0].Kind == dashboard.KindTabLayout
+}
+
+// tabsLayoutSpec accepts both a value (set by this package) and a pointer (decoded from JSON or YAML).
+func tabsLayoutSpec(builder *Builder) (dashboard.TabLayoutSpec, error) {
+	switch spec := builder.Dashboard.Spec.Layouts[0].Spec.(type) {
+	case dashboard.TabLayoutSpec:
+		return spec, nil
+	case *dashboard.TabLayoutSpec:
+		if spec != nil {
+			return *spec, nil
+		}
+	}
+	return dashboard.TabLayoutSpec{}, fmt.Errorf("unexpected spec type %T for the Tabs layout", builder.Dashboard.Spec.Layouts[0].Spec)
+}
+
+// resolveDefaultTab runs once all the options are applied, as DefaultTab can precede AddTab.
+func resolveDefaultTab(builder *Builder) error {
+	if builder.defaultTabName == "" {
+		return nil
+	}
+	if hasTabs(builder) {
+		spec, err := tabsLayoutSpec(builder)
+		if err != nil {
+			return fmt.Errorf("cannot set default tab %q: %w", builder.defaultTabName, err)
+		}
+		for i, item := range spec.Tabs {
+			if item.Name == builder.defaultTabName {
+				spec.DefaultTab = i
+				builder.Dashboard.Spec.Layouts[0].Spec = spec
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("default tab %q does not match any tab", builder.defaultTabName)
+}
+
+// buildPanelGroup registers the panels with the keys "<keyPrefix>_<panel index>".
+func buildPanelGroup(builder *Builder, title string, positions []GridItem, keyPrefix string, options ...panelgroup.Option) (dashboard.Layout, error) {
+	r, err := panelgroup.New(title, options...)
+	if err != nil {
+		return dashboard.Layout{}, err
+	}
+
+	if positions == nil && (r.PanelsWidth < 1 || r.PanelsWidth > 24) {
+		return dashboard.Layout{}, fmt.Errorf("panel group %q: panel width must be between 1 and 24, got %d", r.Title, r.PanelsWidth)
+	}
+	if positions != nil && len(positions) != len(r.Panels) {
+		return dashboard.Layout{}, fmt.Errorf("number of positions (%d) must match number of panels (%d)", len(positions), len(r.Panels))
+	}
+
+	if builder.Dashboard.Spec.Layouts == nil {
+		builder.Dashboard.Spec.Layouts = []dashboard.Layout{}
+	}
+	if builder.Dashboard.Spec.Panels == nil {
+		builder.Dashboard.Spec.Panels = make(map[string]*dashboard.Panel)
+	}
+
+	gridLayoutSpec := dashboard.GridLayoutSpec{
+		Display: &dashboard.GridLayoutDisplay{
+			Title: r.Title,
+		},
+		Items:          make([]dashboard.GridItem, 0, len(r.Panels)),
+		RepeatVariable: r.RepeatVariable,
+	}
+	gridLayoutSpec.Display.Collapse = buildCollapsedSpec(r.IsCollapsed)
+
+	// Same layout as the CUE SDK (cue/dac-utils/panelgroup): panels wrap to a new line
+	// after panelsPerLine panels, so a line never exceeds the 24 columns of the grid.
+	panelsPerLine := 1
+	if positions == nil {
+		maxPanelsPerLine := 24 / r.PanelsWidth
+		panelsPerLine = maxPanelsPerLine
+		if r.PanelsPerLine > 0 {
+			panelsPerLine = min(r.PanelsPerLine, maxPanelsPerLine)
+		}
+	}
+
+	for i := range r.Panels {
+		panelRef := fmt.Sprintf("%s_%d", keyPrefix, i)
+		position := GridItem{
+			X: (i % panelsPerLine) * r.PanelsWidth,
+			Y: (i / panelsPerLine) * r.PanelsHeight,
+			W: r.PanelsWidth,
+			H: r.PanelsHeight,
+		}
+		if positions != nil {
+			position = positions[i]
+		}
+		gridLayoutSpec.Items = append(gridLayoutSpec.Items, dashboard.GridItem{
+			X:      position.X,
+			Y:      position.Y,
+			Width:  position.W,
+			Height: position.H,
+			Content: &common.JSONRef{
+				Ref: fmt.Sprintf("#/spec/panels/%s", panelRef),
+			},
+		})
+		builder.Dashboard.Spec.Panels[panelRef] = &r.Panels[i]
+	}
+
+	return dashboard.Layout{
+		Kind: dashboard.KindGridLayout,
+		Spec: gridLayoutSpec,
+	}, nil
 }
 
 func AddDatasource(name string, options ...datasource.Option) Option {
