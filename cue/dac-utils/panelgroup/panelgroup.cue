@@ -30,7 +30,7 @@ import (
 #title:           string
 #isCollapsed?:    bool
 #repeatVariable?: string
-#groupIndex:      number
+#groupIndex:      number | string
 #cols:            >0 & <=#gridCols
 #height:          number | *8
 

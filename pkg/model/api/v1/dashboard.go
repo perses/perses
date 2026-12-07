@@ -87,7 +87,12 @@ func verifyAndSetJSONReferences(layouts []dashboardSpec.Layout, panels map[strin
 					return err
 				}
 			}
-
+		case *dashboardSpec.TabLayoutSpec:
+			for _, tab := range spec.Tabs {
+				if err := verifyAndSetJSONReferences(tab.Layouts, panels); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return nil

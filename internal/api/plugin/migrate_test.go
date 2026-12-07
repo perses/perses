@@ -83,6 +83,7 @@ func TestNoRegMigration(t *testing.T) {
 				t.Fatal(err)
 			}
 			output := testUtils.JSONMarshalStrict(persesDashboard)
+			// not validated: these inputs aren't complete dashboards (no uid, so no name)
 			assert.JSONEq(t, string(expected), string(output))
 		})
 	}
@@ -152,6 +153,30 @@ func TestMig_Migrate(t *testing.T) {
 			inputGrafanaDashboardFile:   "grafana_v2_repeated_rows_grafana_dashboard.json",
 			expectedPersesDashboardFile: "grafana_v2_repeated_rows_perses_dashboard.json",
 		},
+		{
+			// Grid tab -> one group titled after the tab, nested tabs flattened, names derived from titles.
+			title:                       "dashboard using the schema v2 of Grafana with root tabs",
+			inputGrafanaDashboardFile:   "grafana_v2_tabs_grafana_dashboard.json",
+			expectedPersesDashboardFile: "grafana_v2_tabs_perses_dashboard.json",
+		},
+		{
+			// The rows without header must stay in their tab.
+			title:                       "dashboard using the schema v2 of Grafana with root tabs holding rows without header",
+			inputGrafanaDashboardFile:   "grafana_v2_tabs_hidden_rows_grafana_dashboard.json",
+			expectedPersesDashboardFile: "grafana_v2_tabs_hidden_rows_perses_dashboard.json",
+		},
+		{
+			// Perses tabs can't repeat: flattened as before the tabs migration.
+			title:                       "dashboard using the schema v2 of Grafana with a repeated root tab",
+			inputGrafanaDashboardFile:   "grafana_v2_repeated_tabs_grafana_dashboard.json",
+			expectedPersesDashboardFile: "grafana_v2_repeated_tabs_perses_dashboard.json",
+		},
+		{
+			// Non-root tabs are flattened as before the tabs migration.
+			title:                       "dashboard using the schema v2 of Grafana with tabs inside a row",
+			inputGrafanaDashboardFile:   "grafana_v2_tabs_in_rows_grafana_dashboard.json",
+			expectedPersesDashboardFile: "grafana_v2_tabs_in_rows_perses_dashboard.json",
+		},
 	}
 
 	pl := loadDefaultTestPlugins()
@@ -170,6 +195,34 @@ func TestMig_Migrate(t *testing.T) {
 			}
 			output := testUtils.JSONMarshalStrict(persesDashboard)
 			assert.JSONEq(t, string(expected), string(output))
+			assert.NoError(t, validateMigratedDashboard(output))
+		})
+	}
+}
+
+// validateMigratedDashboard relies on the validation run when decoding a dashboard.
+func validateMigratedDashboard(data []byte) error {
+	var decoded v1.Dashboard
+	return json.Unmarshal(data, &decoded)
+}
+
+func TestValidateMigratedDashboard(t *testing.T) {
+	valid := `{"kind": "Dashboard", "metadata": {"name": "ok"}, "spec": {"panels": {}, "layouts": [
+		{"kind": "Tabs", "spec": {"tabs": [{"name": "a", "layouts": []}, {"name": "b", "layouts": []}]}}]}}`
+	assert.NoError(t, validateMigratedDashboard([]byte(valid)))
+
+	invalid := map[string]string{
+		"duplicate tab names": `{"kind": "Dashboard", "metadata": {"name": "ko"}, "spec": {"panels": {}, "layouts": [
+			{"kind": "Tabs", "spec": {"tabs": [{"name": "a", "layouts": []}, {"name": "a", "layouts": []}]}}]}}`,
+		"tabs mixed with a panel group": `{"kind": "Dashboard", "metadata": {"name": "ko"}, "spec": {"panels": {}, "layouts": [
+			{"kind": "Grid", "spec": {"items": []}},
+			{"kind": "Tabs", "spec": {"tabs": [{"name": "a", "layouts": []}]}}]}}`,
+		"invalid tab name": `{"kind": "Dashboard", "metadata": {"name": "ko"}, "spec": {"panels": {}, "layouts": [
+			{"kind": "Tabs", "spec": {"tabs": [{"name": "Logs & Traces", "layouts": []}]}}]}}`,
+	}
+	for title, data := range invalid {
+		t.Run(title, func(t *testing.T) {
+			assert.Error(t, validateMigratedDashboard([]byte(data)))
 		})
 	}
 }
