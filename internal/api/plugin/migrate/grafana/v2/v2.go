@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 )
 
 // The strings below are the ones of the classic JSON model used by this package. They are duplicated from the package
@@ -113,7 +114,7 @@ func ToClassic(uid string, spec json.RawMessage) ([]byte, error) {
 	for _, a := range dashboard.Annotations {
 		c.annotations = append(c.annotations, convertAnnotation(a))
 	}
-	panels, _, err := c.convertLayout(dashboard.Layout, 0, 0)
+	panels, tabs, err := c.convertRootLayout(dashboard.Layout)
 	if err != nil {
 		return nil, err
 	}
@@ -130,6 +131,9 @@ func ToClassic(uid string, spec json.RawMessage) ([]byte, error) {
 		"refresh":     dashboard.TimeSettings.AutoRefresh,
 		"timezone":    dashboard.TimeSettings.Timezone,
 	}
+	if len(tabs) > 0 {
+		classic[TabsField] = tabs
+	}
 	if len(dashboard.Description) > 0 {
 		classic["description"] = dashboard.Description
 	}
@@ -141,6 +145,40 @@ func ToClassic(uid string, spec json.RawMessage) ([]byte, error) {
 		classic["time"] = map[string]string{"from": dashboard.TimeSettings.From, "to": dashboard.TimeSettings.To}
 	}
 	return json.Marshal(classic)
+}
+
+// TabsField is a Perses-only field of the classic JSON model holding the root tabs.
+const TabsField = "persesTabs"
+
+// Tab is a root tab. Each tab becomes an expanded row, so FirstRow is the 1-based order of its row among the classic
+// rows: the tab holds the rows up to the next tab's row.
+type Tab struct {
+	Title    string `json:"title"`
+	FirstRow int    `json:"firstRow"`
+}
+
+// convertRootLayout also returns the root tabs, unless one is repeated: Perses tabs can't repeat, so the dashboard is
+// then flattened into rows.
+func (c *converter) convertRootLayout(l layout) ([]map[string]any, []Tab, error) {
+	if l.Kind != tabsLayout || slices.ContainsFunc(l.Spec.Tabs, func(s section) bool {
+		return s.Spec.Repeat != nil && len(s.Spec.Repeat.Value) > 0
+	}) {
+		panels, _, err := c.convertLayout(l, 0, 0)
+		return panels, nil, err
+	}
+	var panels []map[string]any
+	tabs := make([]Tab, 0, len(l.Spec.Tabs))
+	y := 0
+	for _, s := range l.Spec.Tabs {
+		tabs = append(tabs, Tab{Title: s.Spec.Title, FirstRow: c.rows + 1})
+		tabPanels, end, err := c.convertSections([]section{s}, tabSection, y, 0)
+		if err != nil {
+			return nil, nil, err
+		}
+		panels = append(panels, tabPanels...)
+		y = end
+	}
+	return panels, tabs, nil
 }
 
 // rowRef identifies a row of the classic JSON model that was emitted by the converter.

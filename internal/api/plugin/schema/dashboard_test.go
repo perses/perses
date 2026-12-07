@@ -127,6 +127,8 @@ func TestGeneratedDashboardSchemaValidatesDashboards(t *testing.T) {
 	}
 
 	const metadata = `"metadata": {"name": "test", "project": "test"}`
+	const gridLayout = `{"kind": "Grid", "spec": {"display": {"title": "Group", "collapse": {"open": true}}, "items": [{"x": 0, "y": 0, "width": 12, "height": 6, "content": {"$ref": "#/spec/panels/p"}}]}}`
+	const panelsField = `"panels": {"p": {"kind": "Panel", "spec": {"display": {"name": "p"}, "plugin": {"kind": "FirstChart", "spec": {"a": "a", "b": {"c": [{"e": "e"}]}}}}}}`
 	testSuite := []struct {
 		title     string
 		dashboard string
@@ -204,6 +206,40 @@ func TestGeneratedDashboardSchemaValidatesDashboards(t *testing.T) {
 			title: "other panel plugin without definitions",
 			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {"layouts": [], "duration": "1h",
 				"panels": {"p": {"kind": "Panel", "spec": {"display": {"name": "p"}, "plugin": {"kind": "FirstChart", "spec": {"a": "a", "b": {"c": [{"e": "e"}]}}}}}}}}`,
+		},
+		{
+			title:     "grid layout",
+			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {` + panelsField + `, "duration": "1h", "layouts": [` + gridLayout + `]}}`,
+		},
+		{
+			title: "tabs layout",
+			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {` + panelsField + `, "duration": "1h", "layouts": [
+				{"kind": "Tabs", "spec": {"defaultTab": 1, "tabs": [
+					{"name": "overview", "display": {"name": "Overview", "description": "Main view"}, "layouts": [` + gridLayout + `]},
+					{"name": "empty", "layouts": []}
+				]}}
+			]}}`,
+		},
+		{
+			title: "tabs layout nested in a tab",
+			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {` + panelsField + `, "duration": "1h", "layouts": [
+				{"kind": "Tabs", "spec": {"tabs": [
+					{"name": "outer", "layouts": [{"kind": "Tabs", "spec": {"tabs": [{"name": "inner", "layouts": [` + gridLayout + `]}]}}]}
+				]}}
+			]}}`,
+			wantErr: true,
+		},
+		{
+			title: "tab without name",
+			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {` + panelsField + `, "duration": "1h", "layouts": [
+				{"kind": "Tabs", "spec": {"tabs": [{"layouts": [` + gridLayout + `]}]}}
+			]}}`,
+			wantErr: true,
+		},
+		{
+			title:     "unknown layout kind",
+			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {` + panelsField + `, "duration": "1h", "layouts": [{"kind": "Unknown", "spec": {"items": []}}]}}`,
+			wantErr:   true,
 		},
 	}
 	for _, test := range testSuite {

@@ -317,6 +317,8 @@ type Dashboard struct {
 	Refresh LenientString `json:"refresh"`
 	// Timezone is the timezone of the dashboard: "browser", "utc", an IANA timezone name, or empty.
 	Timezone LenientString `json:"timezone"`
+	// PersesTabs is set by the conversion from the schema v2 (not part of the Grafana classic model).
+	PersesTabs []v2.Tab `json:"persesTabs,omitempty"`
 }
 
 // dashboardResource is a dashboard resource of the API group dashboard.grafana.app, available since Grafana 12.

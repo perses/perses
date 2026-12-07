@@ -72,6 +72,30 @@ dashboard.AddPanelGroup("My Super Panel Group", panelGroupOptions...)
 
 Add a panel group to the dashboard. More info at [Panel Group](./panel-group.md).
 
+### AddTab
+
+```golang
+import "github.com/perses/perses/go-sdk/dashboard"
+import "github.com/perses/perses/go-sdk/tab"
+
+var tabOptions []tab.Option
+dashboard.AddTab("overview", tabOptions...)
+```
+
+Add a tab to the dashboard, which then organizes its panel groups in tabs: the panel groups are added inside the tabs,
+so `AddTab` can't be combined with `AddPanelGroup` or `AddCustomPanelGroup`. The name is the identifier of the tab, used
+in URLs: it must be a valid Perses name, unique within the dashboard. More info at [Tab](./tab.md).
+
+### DefaultTab
+
+```golang
+import "github.com/perses/perses/go-sdk/dashboard"
+
+dashboard.DefaultTab("overview")
+```
+
+Define the tab displayed by default, by name. Without it, the first tab is displayed by default.
+
 ### AddDatasource
 
 ```golang
