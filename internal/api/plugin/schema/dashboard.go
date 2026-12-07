@@ -81,6 +81,33 @@ func dashboardToCue(ctx *cue.Context) (cue.Value, error) {
 		return cue.Value{}, fmt.Errorf("encoding %s: %w", dashboardDefinitionName, encoded.Err())
 	}
 
+	encoded, err := apiCue.RemoveEmptyStringField(ctx, encoded)
+	if err != nil {
+		return cue.Value{}, fmt.Errorf("failed to remove empty fields from dashboard schema: %w", err)
+	}
+
+	// createdAt, updatedAt and version are set by the server: user-provided dashboards don't need them
+	encoded, _, err = apiCue.MakeFieldsOptional(ctx, encoded, serverManagedMetadataStructs, serverManagedMetadataFields)
+	if err != nil {
+		return cue.Value{}, fmt.Errorf("failed to make server-managed metadata fields optional in dashboard schema: %w", err)
+	}
+
+	// grab _Metadata_0 and _ProjectMetadataWrapper_0 before wrapping the schema in #Dashboard:
+	// values selected from within a definition are closed, so two of them can't be unified into one struct.
+	metadata := encoded.LookupPath(cue.MakePath(metadataHidSelector))
+	if metadata.Err() != nil {
+		return cue.Value{}, fmt.Errorf("could not lookup Metadata schema: %w", metadata.Err())
+	}
+	projMetadataWrapper := encoded.LookupPath(cue.MakePath(projMetadataWrapHidSelector))
+	if projMetadataWrapper.Err() != nil {
+		return cue.Value{}, fmt.Errorf("could not lookup ProjectMetadataWrapper schema: %w", projMetadataWrapper.Err())
+	}
+
+	// injecting the _Metadata_0 and _ProjectMetadataWrapper_0 directly into _ProjectMetadata_0
+	// this is done to avoid the inline union issue during `cue vet`
+	encoded = encoded.FillPath(cue.MakePath(projMetadataHidSelector), metadata)
+	encoded = encoded.FillPath(cue.MakePath(projMetadataHidSelector), projMetadataWrapper)
+
 	expr, err := apiCue.ValueToASTExpr(encoded)
 	if err != nil {
 		return cue.Value{}, fmt.Errorf("could not cast CUE value to AST expr: %w", err)
@@ -96,32 +123,6 @@ func dashboardToCue(ctx *cue.Context) (cue.Value, error) {
 	if final.Err() != nil {
 		return cue.Value{}, fmt.Errorf("building schema value: %w", final.Err())
 	}
-
-	final, err = apiCue.RemoveEmptyStringField(ctx, final)
-	if err != nil {
-		return cue.Value{}, fmt.Errorf("failed to remove empty fields from dashboard schema: %w", err)
-	}
-
-	// createdAt, updatedAt and version are set by the server: user-provided dashboards don't need them
-	final, _, err = apiCue.MakeFieldsOptional(ctx, final, serverManagedMetadataStructs, serverManagedMetadataFields)
-	if err != nil {
-		return cue.Value{}, fmt.Errorf("failed to make server-managed metadata fields optional in dashboard schema: %w", err)
-	}
-
-	// grab _Metadata_0 and _ProjectMetadataWrapper_0 from #Dashboard
-	metadata := final.LookupPath(cue.MakePath(dashboardDefSelector, metadataHidSelector))
-	if metadata.Err() != nil {
-		return cue.Value{}, fmt.Errorf("could not lookup Metadata schema: %w", metadata.Err())
-	}
-	projMetadataWrapper := final.LookupPath(cue.MakePath(dashboardDefSelector, projMetadataWrapHidSelector))
-	if projMetadataWrapper.Err() != nil {
-		return cue.Value{}, fmt.Errorf("could not lookup ProjectMetadataWrapper schema: %w", projMetadataWrapper.Err())
-	}
-
-	// injecting the _Metadata_0 and _ProjectMetadataWrapper_0 directly into _ProjectMetadata_0
-	// this is done to avoid the inline union issue during `cue vet`
-	final = final.FillPath(cue.MakePath(dashboardDefSelector, projMetadataHidSelector), metadata)
-	final = final.FillPath(cue.MakePath(dashboardDefSelector, projMetadataHidSelector), projMetadataWrapper)
 
 	// fill the missing LayoutSpec
 	// for now the only option is GridLayoutSpec
@@ -151,39 +152,40 @@ func generateDashboardCueValue(ctx *cue.Context, plugins map[specPlugin.Kind]sch
 		return cue.Value{}, fmt.Errorf("unable to load dashboard schema: %w", err)
 	}
 
-	result := dashSpec
-
+	// The plugin disjunctions are set in #Dashboard through a patch compiled from the AST, rather than with
+	// FillPath: the references of the disjunctions to the plugin definitions (e.g. `#Plugin_Panel_X.spec`) are then
+	// kept as references in the exported schema, instead of being replaced by the plugin schemas.
 	// declare the plugin definitions at the root, next to #Dashboard, so that the plugin disjunctions can reference them
-	var definitions []ast.Decl
+	var patch []ast.Decl
 	for _, kind := range slices.Sorted(maps.Keys(plugins)) {
-		definitions = append(definitions, plugins[kind].definitions...)
+		patch = append(patch, plugins[kind].definitions...)
 	}
-	if len(definitions) > 0 {
-		pluginDefinitions := ctx.BuildExpr(&ast.StructLit{Elts: definitions})
-		if err := pluginDefinitions.Err(); err != nil {
-			return cue.Value{}, fmt.Errorf("could not build plugin definitions: %w", err)
-		}
-		result = result.Unify(pluginDefinitions)
+	var dashboardFields []ast.Decl
+	setPlugins := func(structSelector cue.Selector, field cue.Selector, expr ast.Expr) {
+		dashboardFields = append(dashboardFields, &ast.Field{
+			Label: ast.NewIdent(structSelector.String()),
+			Value: &ast.StructLit{Elts: []ast.Decl{&ast.Field{Label: ast.NewIdent(field.String()), Value: expr}}},
+		})
 	}
 
 	// unify with panel plugins
 	if panels, ok := plugins[specPlugin.KindPanel]; ok {
-		result = result.FillPath(cue.MakePath(dashboardDefSelector, panelSpecHidSelector, pluginSelector), panels.expr)
+		setPlugins(panelSpecHidSelector, pluginSelector, panels.expr)
 	}
 
 	// unify with datasource plugins
 	if datasources, ok := plugins[specPlugin.KindDatasource]; ok {
-		result = result.FillPath(cue.MakePath(dashboardDefSelector, datasourceSpecHidSelector, pluginSelector), datasources.expr)
+		setPlugins(datasourceSpecHidSelector, pluginSelector, datasources.expr)
 	}
 
 	// unify with query plugins
 	if queries, ok := plugins[specPlugin.KindQuery]; ok {
-		result = result.FillPath(cue.MakePath(dashboardDefSelector, querySpecHidSelector, pluginSelector), queries.expr)
+		setPlugins(querySpecHidSelector, pluginSelector, queries.expr)
 	}
 
 	// unify with annotation plugins
 	if annotations, ok := plugins[specPlugin.KindAnnotation]; ok {
-		result = result.FillPath(cue.MakePath(dashboardDefSelector, annotationsSpecHidSelector, pluginSelector), annotations.expr)
+		setPlugins(annotationsSpecHidSelector, pluginSelector, annotations.expr)
 	}
 
 	if variables, ok := plugins[specPlugin.KindVariable]; ok {
@@ -262,7 +264,19 @@ func generateDashboardCueValue(ctx *cue.Context, plugins map[specPlugin.Kind]sch
 		}
 
 		// unify the variable spec with the dashboard schema
-		result = result.FillPath(cue.MakePath(dashboardDefSelector, variableSpecHidSelector, specSelector), completeVarSpecExpr)
+		setPlugins(variableSpecHidSelector, specSelector, completeVarSpecExpr)
+	}
+
+	result := dashSpec
+	if len(dashboardFields) > 0 {
+		patch = append(patch, &ast.Field{Label: ast.NewIdent(dashboardDefinitionName), Value: &ast.StructLit{Elts: dashboardFields}})
+	}
+	if len(patch) > 0 {
+		pluginPatch := ctx.BuildExpr(&ast.StructLit{Elts: patch})
+		if err := pluginPatch.Err(); err != nil {
+			return cue.Value{}, fmt.Errorf("could not build plugin schemas: %w", err)
+		}
+		result = result.Unify(pluginPatch)
 	}
 
 	if err := result.Err(); err != nil {

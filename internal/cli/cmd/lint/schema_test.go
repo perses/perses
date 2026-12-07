@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -136,19 +137,30 @@ func TestDashboardSchemaValidate(t *testing.T) {
 #Dashboard.spec.panels.cpu.spec.plugin.kind: conflicting values "Markdown" and "Chart":
     ./dashboard.json:1:148
     ./schema.cue:9:8
+    ./schema.cue:20:14
+    ./schema.cue:24:16
     ./schema.cue:29:12
 #Dashboard.spec.panels.cpu.spec.plugin.spec.unit: 3 errors in empty disjunction:
 #Dashboard.spec.panels.cpu.spec.plugin.spec.unit: conflicting values "bytes" and "ops":
     ./dashboard.json:1:171
+    ./schema.cue:4:14
     ./schema.cue:5:10
+    ./schema.cue:20:14
+    ./schema.cue:24:16
     ./schema.cue:27:12
 #Dashboard.spec.panels.cpu.spec.plugin.spec.unit: conflicting values "percent" and "ops":
     ./dashboard.json:1:171
+    ./schema.cue:4:14
     ./schema.cue:5:32
+    ./schema.cue:20:14
+    ./schema.cue:24:16
     ./schema.cue:27:12
 #Dashboard.spec.panels.cpu.spec.plugin.spec.unit: conflicting values "seconds" and "ops":
     ./dashboard.json:1:171
+    ./schema.cue:4:14
     ./schema.cue:5:20
+    ./schema.cue:20:14
+    ./schema.cue:24:16
     ./schema.cue:27:12`,
 		},
 		{
@@ -159,6 +171,8 @@ func TestDashboardSchemaValidate(t *testing.T) {
 #Dashboard.spec.panels.cpu.spec.plugin.kind: conflicting values "Chart" and "Markdown":
     ./dashboard.json:1:148
     ./schema.cue:3:8
+    ./schema.cue:20:14
+    ./schema.cue:24:16
     ./schema.cue:26:12
 #Dashboard.spec.panels.cpu.spec.plugin.spec.txt: field not allowed:
     ./dashboard.json:1:168`,
@@ -171,10 +185,14 @@ func TestDashboardSchemaValidate(t *testing.T) {
 #Dashboard.spec.panels.cpu.spec.plugin.kind: conflicting values "Chart" and "Gauge":
     ./dashboard.json:1:148
     ./schema.cue:3:8
+    ./schema.cue:20:14
+    ./schema.cue:24:16
     ./schema.cue:26:12
 #Dashboard.spec.panels.cpu.spec.plugin.kind: conflicting values "Markdown" and "Gauge":
     ./dashboard.json:1:148
     ./schema.cue:9:8
+    ./schema.cue:20:14
+    ./schema.cue:24:16
     ./schema.cue:29:12`,
 		},
 		{
@@ -213,6 +231,8 @@ spec:
 #Dashboard.spec.panels."0".spec.plugin.kind: conflicting values "Chart" and "Markdown":
     ./resources.yaml:16:17
     ./schema.cue:3:8
+    ./schema.cue:20:14
+    ./schema.cue:24:16
     ./schema.cue:26:12
 #Dashboard.spec.panels."0".spec.plugin.spec.txt: field not allowed:
     ./resources.yaml:18:13`,
@@ -306,8 +326,10 @@ spec:
 			Title:           "misspelled field",
 			Args:            []string{"-f", misspelled, "--schema", schemaPath},
 			IsErrorExpected: true,
-			ExpectedMessage: withOSPaths(`invalid dashboard "demo": #Dashboard.spec.durration: field not allowed:
-    ./misspelled.json:1:102`),
+			// The position of the missing field in the generated schema moves with the dashboard model.
+			ExpectedRegexMessage: "^" + regexp.QuoteMeta(withOSPaths(`invalid dashboard "demo": #Dashboard.spec.duration: incomplete value string:
+    ./schema.cue:`)) + `\d+:\d+\n` + regexp.QuoteMeta(withOSPaths(`#Dashboard.spec.durration: field not allowed:
+    ./misspelled.json:1:102`)) + "$",
 		},
 		{
 			Title:           "schema and online are mutually exclusive",
