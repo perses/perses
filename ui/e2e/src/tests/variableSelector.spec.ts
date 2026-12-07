@@ -30,9 +30,17 @@ function chip(page: Page, variableName: string, label: string): Locator {
   return page.getByTestId(`variable-${variableName}`).getByText(label, { exact: true });
 }
 
-/** The select-all checkbox is the first checkbox in the open list, ahead of the per-option checkboxes. */
-function selectAllCheckbox(page: Page): Locator {
-  return page.getByRole('checkbox').first();
+/**
+ * The select-all control of the open list: the unnamed header checkbox ahead of the per-option ones in the MUI
+ * selector, or the "N Selected" option row in the next selector.
+ */
+function selectAll(page: Page): Locator {
+  return page.getByRole('checkbox').first().or(page.getByRole('option', { name: /Selected$/ }));
+}
+
+/** The real options of the open list, without the select-all row. */
+function options(page: Page): Locator {
+  return page.getByRole('option', { name: /^(?!.*Selected$)/ });
 }
 
 test.describe('Dashboard: Variable selector', () => {
@@ -65,8 +73,8 @@ test.describe('Dashboard: Variable selector', () => {
     const region = dashboardPage.getVariable('region');
 
     await region.fill('eu');
-    await expect(page.getByRole('option')).toHaveCount(3);
-    await selectAllCheckbox(page).click();
+    await expect(options(page)).toHaveText(['eu-west', 'eu-central', 'eu-north']);
+    await selectAll(page).click();
 
     await expect(region).toHaveValue('eu');
     await expect.poll(() => urlValues(page, 'region')).toEqual(['us-east', 'eu-west', 'eu-central', 'eu-north']);
@@ -77,7 +85,7 @@ test.describe('Dashboard: Variable selector', () => {
 
     await region.click();
     await page.getByRole('option', { name: 'All' }).waitFor();
-    await selectAllCheckbox(page).click();
+    await selectAll(page).click();
     await page.keyboard.press('Escape');
 
     await expect(chip(page, 'region', 'All')).toBeVisible();
