@@ -24,6 +24,7 @@ let mockBrowserPrefersDarkMode = false;
 
 vi.mock('@mui/material', () => ({
   CssBaseline: (): null => null,
+  GlobalStyles: (): null => null,
   ThemeProvider: (props: { children: ReactNode }): ReactNode => props.children,
   useMediaQuery: (): boolean => mockBrowserPrefersDarkMode,
 }));
