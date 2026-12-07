@@ -118,19 +118,19 @@ func TestValidateAndExtract(t *testing.T) {
 			name:          "map with a null spec",
 			pluginSpec:    map[string]any{"proxy": map[string]any{"kind": "HTTPProxy", "spec": nil}},
 			expectError:   true,
-			expectedError: `the spec of the proxy "httpproxy" is missing`,
+			expectedError: `the spec of the proxy "HTTPProxy" is missing`,
 		},
 		{
 			name:          "map without spec",
 			pluginSpec:    map[string]any{"proxy": map[string]any{"kind": "SQLProxy"}},
 			expectError:   true,
-			expectedError: `the spec of the proxy "sqlproxy" is missing`,
+			expectedError: `the spec of the proxy "SQLProxy" is missing`,
 		},
 		{
 			name:          "struct with a nil spec",
 			pluginSpec:    pluginWithSpecPointer{Kind: "HTTPProxy"},
 			expectError:   true,
-			expectedError: `the spec of the proxy "httpproxy" is missing`,
+			expectedError: `the spec of the proxy "HTTPProxy" is missing`,
 		},
 	}
 
