@@ -35,7 +35,10 @@ function chip(page: Page, variableName: string, label: string): Locator {
  * selector, or the "N Selected" option row in the next selector.
  */
 function selectAll(page: Page): Locator {
-  return page.getByRole('checkbox').first().or(page.getByRole('option', { name: /Selected$/ }));
+  return page
+    .getByRole('checkbox')
+    .first()
+    .or(page.getByRole('option', { name: /Selected$/ }));
 }
 
 /** The real options of the open list, without the select-all row. */
