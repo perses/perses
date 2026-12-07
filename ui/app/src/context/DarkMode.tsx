@@ -39,7 +39,7 @@ interface DarkModeContext {
 export const DarkModeContext = createContext<DarkModeContext | undefined>(undefined);
 
 /**
- * Acts as theme provider for MUI and the `@perses-dev/components/next` primitives, and allows switching to dark mode.
+ * Acts as theme provider for MUI and the `next` primitives, and allows switching to dark mode.
  */
 export function DarkModeContextProvider(props: { children: React.ReactNode }): ReactElement {
   const browserPrefersDarkMode = useMediaQuery('(prefers-color-scheme: dark)');
