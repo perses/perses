@@ -191,6 +191,18 @@ type fieldsBuilder struct {
 	path []string
 	// tooLarge is set when a field doesn't fit in maxDataSize: it isn't appended, nor are the fields that follow.
 	tooLarge bool
+	// prefixLen is the number of components of the prefix of the key whose values are extracted, which isn't in the
+	// path: with it, the length of the path is the nesting of the value.
+	prefixLen int
+	// tooDeep is set when values aren't indexed because they are nested deeper than maxIndexedDepth, or a key because
+	// the document is (see extractKeyFields).
+	tooDeep bool
+	// budget is the number of bytes that the extraction can still read (see scanBudget), and overBudget is set when it
+	// stops because it would exceed it: the values that follow aren't indexed.
+	budget     int
+	overBudget bool
+	// docDepth is the nesting depth of the document, measured once when a key needs it, or -1.
+	docDepth int
 }
 
 // maxDataSize is the maximum size, in bytes, of the data of a document: its indexed values and the end of their paths.
@@ -202,13 +214,34 @@ type fieldsBuilder struct {
 // It is a variable, so it can be lowered in tests.
 var maxDataSize = 32 << 20
 
-func (b *fieldsBuilder) reset() {
+// reset prepares the builder for the extraction of the values of a document of the given size, which sets its budget.
+func (b *fieldsBuilder) reset(docSize int) {
 	b.data = b.data[:0]
 	b.fields = b.fields[:0]
 	if b.path == nil {
 		b.path = make([]string, 0, 16)
 	}
 	b.tooLarge = false
+	b.tooDeep = false
+	b.budget = scanBudget(docSize)
+	b.overBudget = false
+	b.docDepth = -1
+}
+
+// stopped returns whether the extraction stopped, as the values don't fit in maxDataSize or the budget is exhausted.
+func (b *fieldsBuilder) stopped() bool {
+	return b.tooLarge || b.overBudget
+}
+
+// charge takes the reading of times × size bytes from the budget, and returns false when the budget doesn't allow it.
+func (b *fieldsBuilder) charge(size, times int) bool {
+	if size > 0 && times > b.budget/size {
+		b.budget = 0
+		b.overBudget = true
+		return false
+	}
+	b.budget -= size * times
+	return true
 }
 
 // appendField appends a field made of the value and of the end of its path. Each component of the path is encoded as
@@ -276,17 +309,41 @@ func nextPathComponent(path string, names []string) (string, string) {
 // the path after the prefix of the key, which is the same for every document, so it is not stored.
 // key is the position of the key in the indexed keys.
 func (b *fieldsBuilder) extractKeyFields(raw rawDocument, key uint32, k indexedKey) {
-	b.key, b.names = key, k.names
+	b.key, b.names, b.prefixLen = key, k.names, 0
+	if b.stopped() {
+		return
+	}
 	switch {
 	case k.steps == nil:
-		b.recursiveDeepExtractFields(raw.getFields(k.key))
+		// gjson evaluates the key at once, so its work can't be bounded while it runs: it is charged before, as a read of
+		// the document, or a read per level of nesting for a modifier like @dig, which can get its key at every level.
+		// The keys using a modifier are skipped for a document nested too deep.
+		times := 1
+		if hasModifier(k.key) {
+			if b.docDepth < 0 {
+				b.docDepth = jsonDepth(raw, maxIndexedDepth)
+			}
+			if b.docDepth > maxIndexedDepth {
+				b.tooDeep = true
+				return
+			}
+			times = max(1, b.docDepth)
+		}
+		if b.charge(len(raw), times) {
+			b.recursiveDeepExtractFields(raw.getFields(k.key), 0)
+		}
 	case k.steps[0].kind == fieldStep:
 		// The components of the first step are the prefix of the key. Unlike gjson.ParseBytes, gjson.GetBytes copies
 		// only the value they select, not the whole document.
-		b.extractFields(gjson.GetBytes(raw, k.steps[0].raw), k.steps[1:], b.path[:0], false)
+		if b.charge(len(raw), 1) {
+			b.prefixLen = len(k.steps[0].names)
+			b.extractFields(gjson.GetBytes(raw, k.steps[0].raw), k.steps[1:], b.path[:0], false)
+		}
 	default:
 		// The key starts with # or @dig, so the whole document is walked.
-		b.extractFields(gjson.ParseBytes(raw), k.steps, b.path[:0], true)
+		if b.charge(len(raw), 1) {
+			b.extractFields(gjson.ParseBytes(raw), k.steps, b.path[:0], true)
+		}
 	}
 }
 
@@ -299,11 +356,22 @@ func (b *fieldsBuilder) extractKeyFields(raw rawDocument, key uint32, k indexedK
 // The path is used as a stack: the recursive calls share its backing array, which is safe as it is copied in the
 // data when a field is appended.
 func (b *fieldsBuilder) extractFields(value gjson.Result, steps []keyStep, path []string, isRoot bool) {
-	if b.tooLarge || !value.Exists() {
+	if b.stopped() || !value.Exists() {
 		return
 	}
 	if len(steps) == 0 {
 		b.flattenFields(value, path)
+		return
+	}
+	// The steps left select values inside this one, nested one level deeper at least. In a scalar, gjson can find
+	// values inside a string, which extractPathlessFields bounds.
+	depth := b.prefixLen + len(path)
+	if depth >= maxIndexedDepth && (value.IsArray() || value.IsObject()) {
+		b.tooDeep = true
+		return
+	}
+	// The value is read once by the step: its Get, or the iteration over its children.
+	if !b.charge(len(value.Raw), 1) {
 		return
 	}
 	step := steps[0]
@@ -319,7 +387,7 @@ func (b *fieldsBuilder) extractFields(value gjson.Result, steps []keyStep, path 
 	isArray := value.IsArray()
 	if !isArray && !value.IsObject() {
 		if isRoot {
-			b.recursiveDeepExtractFields([]gjson.Result{value.Get(step.key)})
+			b.recursiveDeepExtractFields([]gjson.Result{value.Get(step.key)}, depth)
 		}
 		return
 	}
@@ -338,35 +406,63 @@ func (b *fieldsBuilder) extractFields(value gjson.Result, steps []keyStep, path 
 
 // flattenFields appends every scalar value contained in the given value, with their path.
 func (b *fieldsBuilder) flattenFields(value gjson.Result, path []string) {
+	if b.stopped() {
+		return
+	}
+	depth := b.prefixLen + len(path)
 	if value.IsArray() || value.IsObject() {
+		// Its children are nested one level deeper, and iterating over them reads the value.
+		if depth >= maxIndexedDepth {
+			b.tooDeep = true
+			return
+		}
+		if !b.charge(len(value.Raw), 1) {
+			return
+		}
 		forEachChild(value, func(name string, child gjson.Result) {
 			b.flattenFields(child, append(path, name))
 		})
+		return
+	}
+	if depth > maxIndexedDepth {
+		b.tooDeep = true
 		return
 	}
 	b.appendField(value.String(), path)
 }
 
 // recursiveDeepExtractFields appends the scalar values of the given results, without their path.
-// It is used for the values whose path can't be determined.
-func (b *fieldsBuilder) recursiveDeepExtractFields(fs []gjson.Result) {
+// It is used for the values whose path can't be determined. depth is the nesting of the results, when it is known, or
+// the one of the string gjson found them in.
+func (b *fieldsBuilder) recursiveDeepExtractFields(fs []gjson.Result, depth int) {
 	for _, f := range fs {
-		b.extractPathlessFields(f)
+		b.extractPathlessFields(f, depth)
 	}
 }
 
 // extractPathlessFields appends every scalar value contained in the given value, without their path, in the order of
 // the document: the search returns the first field matching the query, so the order must not change from an
 // indexation to another, unlike the iteration over a map.
-func (b *fieldsBuilder) extractPathlessFields(value gjson.Result) {
-	if !value.Exists() {
+func (b *fieldsBuilder) extractPathlessFields(value gjson.Result, depth int) {
+	if b.stopped() || !value.Exists() {
 		return
 	}
 	if value.IsArray() || value.IsObject() {
+		if depth >= maxIndexedDepth {
+			b.tooDeep = true
+			return
+		}
+		if !b.charge(len(value.Raw), 1) {
+			return
+		}
 		value.ForEach(func(_, child gjson.Result) bool {
-			b.extractPathlessFields(child)
-			return true
+			b.extractPathlessFields(child, depth+1)
+			return !b.stopped()
 		})
+		return
+	}
+	if depth > maxIndexedDepth {
+		b.tooDeep = true
 		return
 	}
 	b.appendPathlessField(value.String())

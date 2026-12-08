@@ -1337,6 +1337,13 @@ excluded_chars: <list of strings> # Optional
 # - "spec.panels.@dig:display.name": It will index the display name of all panels in a dashboard. The @dig is used to dig into the panels array and index the display name of each panel.
 # We are using gjson to find the value of the key in the resource. So you can use any valid gjson path to index the value you want.
 # Syntax is available here: https://github.com/tidwall/gjson/blob/master/SYNTAX.md
+# Extracting the values of a deeply nested dashboard takes a long time, so it is bounded, and the values beyond the
+# bounds aren't indexed, while the rest of the dashboard is (a warning names the dashboard):
+# - a value nested more than 250 levels deep, in objects and arrays, isn't indexed. A key using a modifier (any key
+#   containing "@") and a syntax for which the search can't return the location of the values (see the search API
+#   documentation), like "metadata.tags|@reverse", is skipped for a dashboard nested more than 250 levels deep.
+# - the extraction stops once it has read 256 times the size of the dashboard (1 MiB for a small one).
+# Real dashboards are nested less than 20 levels deep, and their extraction reads them less than 20 times per key.
 index_keys:
   dashboard: <list of strings | default = ["metadata.name", "spec.display.name"]> # Optional
 ```

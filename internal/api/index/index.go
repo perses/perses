@@ -239,13 +239,21 @@ func (c *projectIndexer) addTo(dst map[string]map[string]index[*v1.ProjectMetada
 	if err := json.Unmarshal([]byte(rawMetadata), &m); err != nil {
 		return err
 	}
-	b.reset()
+	// The extraction of the values of a document is bounded (see maxIndexedDepth and scanBudget): a document whose
+	// values are skipped is still indexed, so that it stays listed and searchable through its other values.
+	b.reset(len(raw))
 	for i, k := range c.indexedKeys {
 		b.extractKeyFields(customRaw, uint32(i), k)
 	}
 	if b.tooLarge {
 		// The document is still indexed, so that the values it had before are replaced and it stays listed.
 		logrus.Warnf("the indexed values of the dashboard %s/%s exceed %d bytes, the values that follow aren't indexed", m.Project, m.Name, maxDataSize)
+	}
+	if b.tooDeep {
+		logrus.Warnf("the dashboard %s/%s contains values nested more than %d levels deep, they aren't indexed", m.Project, m.Name, maxIndexedDepth)
+	}
+	if b.overBudget {
+		logrus.Warnf("indexing the dashboard %s/%s would read more than %d times its size, the values that follow aren't indexed", m.Project, m.Name, scanBudgetFactor)
 	}
 
 	displayName := customRaw.getDisplayName()
