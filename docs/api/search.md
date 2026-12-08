@@ -53,10 +53,18 @@ displayName: <string>
 [ intervals: <list of Interval> ]
 
 # The score of the match: the higher, the better.
+# A perfect match, where the value equals the query, has the maximum score of an unsigned 64-bit integer:
+# 18446744073709551615. It can't be represented exactly as a JavaScript number, so `JSON.parse` reads it as
+# 18446744073709552000, which is still the highest score.
 [ score: <int> ]
 ```
 
 ### Interval specification
+
+When the search is case-insensitive, which is the default (see `case_sensitive` in the
+[search configuration](../configuration/configuration.md#search-config)), the positions are computed on the lowercased
+value. Lowercasing changes the length in bytes of a few non-ASCII characters, such as the Kelvin sign (U+212A), so the
+positions are only exact in `original` when it contains no such character. They are always exact for an ASCII value.
 
 ```yaml
 # The position, in bytes, of the first matching character.
