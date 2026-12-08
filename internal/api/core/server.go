@@ -126,8 +126,6 @@ func NewPersesAPI(dependencyManager dependency.Manager, cfg config.Config) echoU
 }
 
 func (a *api) RegisterRoute(e *echo.Echo) {
-	// The binder is set here because it is the only place where the API gets the echo server.
-	e.Binder = &binder{}
 	// First, let's collect every route.
 	// The expecting result is a tree we will need to loop over.
 	groups := a.collectRoutes()
