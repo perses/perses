@@ -45,6 +45,11 @@ func TestValidateAndExtract(t *testing.T) {
 		Proxy pluginWithSpec `json:"proxy"`
 	}
 
+	type pluginWithSpecPointer struct {
+		Kind string    `json:"kind"`
+		Spec *testSpec `json:"spec"`
+	}
+
 	validSpec := testSpec{URL: "https://test.com"}
 	validSQLSpec := testSQLSpec{Driver: "postgres", Host: "test.com", Database: "test", Postgres: &sql.PostgresConfig{SSLMode: "disable"}}
 	validSpecMap := map[string]any{"url": "https://test.com"}
@@ -70,7 +75,7 @@ func TestValidateAndExtract(t *testing.T) {
 		{
 			name:           "get kind only",
 			pluginSpec:     pluginWithSpec{Kind: "HTTPProxy", Spec: validSpec},
-			expectedKind:   "httpproxy",
+			expectedKind:   http.ProxyKindName,
 			expectedConfig: nil,
 		},
 		{
@@ -81,7 +86,7 @@ func TestValidateAndExtract(t *testing.T) {
 		{
 			name:         "simple map",
 			pluginSpec:   map[string]any{"kind": "SQLProxy", "spec": validSQLSpec},
-			expectedKind: "sqlproxy",
+			expectedKind: sql.ProxyKindName,
 			expectedConfig: &sql.Config{
 				Driver:   "postgres",
 				Host:     "test.com",
@@ -94,14 +99,38 @@ func TestValidateAndExtract(t *testing.T) {
 		{
 			name:           "nested struct",
 			pluginSpec:     nestedPlugin{Proxy: pluginWithSpec{Kind: "HTTPProxy", Spec: validSpec}},
-			expectedKind:   "httpproxy",
+			expectedKind:   http.ProxyKindName,
 			expectedConfig: validHTTPConfig,
 		},
 		{
 			name:           "nested map",
 			pluginSpec:     map[string]any{"proxy": map[string]any{"kind": "HTTPProxy", "spec": validSpecMap}},
-			expectedKind:   "httpproxy",
+			expectedKind:   http.ProxyKindName,
 			expectedConfig: validHTTPConfig,
+		},
+		{
+			name:           "kind matched case-insensitively",
+			pluginSpec:     map[string]any{"kind": "httpproxy", "spec": validSpecMap},
+			expectedKind:   http.ProxyKindName,
+			expectedConfig: validHTTPConfig,
+		},
+		{
+			name:          "map with a null spec",
+			pluginSpec:    map[string]any{"proxy": map[string]any{"kind": "HTTPProxy", "spec": nil}},
+			expectError:   true,
+			expectedError: `the spec of the proxy "HTTPProxy" is missing`,
+		},
+		{
+			name:          "map without spec",
+			pluginSpec:    map[string]any{"proxy": map[string]any{"kind": "SQLProxy"}},
+			expectError:   true,
+			expectedError: `the spec of the proxy "SQLProxy" is missing`,
+		},
+		{
+			name:          "struct with a nil spec",
+			pluginSpec:    pluginWithSpecPointer{Kind: "HTTPProxy"},
+			expectError:   true,
+			expectedError: `the spec of the proxy "HTTPProxy" is missing`,
 		},
 	}
 
@@ -121,6 +150,67 @@ func TestValidateAndExtract(t *testing.T) {
 					assert.Equal(t, tc.expectedConfig, cfg)
 				}
 			}
+		})
+	}
+}
+
+func TestHasSecretWithoutProxySpec(t *testing.T) {
+	testCases := []struct {
+		name       string
+		pluginSpec any
+	}{
+		{
+			name:       "null spec",
+			pluginSpec: map[string]any{"proxy": map[string]any{"kind": "HTTPProxy", "spec": nil}},
+		},
+		{
+			name:       "missing spec",
+			pluginSpec: map[string]any{"proxy": map[string]any{"kind": "HTTPProxy"}},
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			hasSecret, err := HasSecret(tc.pluginSpec)
+			assert.Error(t, err)
+			assert.False(t, hasSecret)
+		})
+	}
+}
+
+// TestHasSecret tests the HasSecret function.
+func TestHasSecret(t *testing.T) {
+	testCases := []struct {
+		name       string
+		pluginSpec any
+		expected   bool
+	}{
+		{
+			name:       "HTTP proxy with a secret",
+			pluginSpec: map[string]any{"proxy": map[string]any{"kind": "HTTPProxy", "spec": map[string]any{"url": "https://test.com", "secret": "my-secret"}}},
+			expected:   true,
+		},
+		{
+			name:       "SQL proxy with a secret",
+			pluginSpec: map[string]any{"proxy": map[string]any{"kind": "SQLProxy", "spec": map[string]any{"driver": "postgres", "host": "test.com", "database": "test", "secret": "my-secret"}}},
+			expected:   true,
+		},
+		{
+			name:       "proxy without secret",
+			pluginSpec: map[string]any{"proxy": map[string]any{"kind": "HTTPProxy", "spec": map[string]any{"url": "https://test.com"}}},
+			expected:   false,
+		},
+		{
+			name:       "no proxy",
+			pluginSpec: map[string]any{"directUrl": "https://test.com"},
+			expected:   false,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			hasSecret, err := HasSecret(tc.pluginSpec)
+			assert.NoError(t, err)
+			assert.Equal(t, tc.expected, hasSecret)
 		})
 	}
 }
