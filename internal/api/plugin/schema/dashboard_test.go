@@ -15,8 +15,6 @@ package schema
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -290,8 +288,7 @@ func TestGeneratedDashboardSchemaValidatesDashboards(t *testing.T) {
 // doesn't support this version yet.
 func writeOpenChartPlugin(t *testing.T) string {
 	t.Helper()
-	dir := t.TempDir()
-	files := map[string]string{
+	return writeTestFiles(t, map[string]string{
 		"cue.mod/module.cue": "module: \"github.com/perses/perses/testdata/open@v0\"\nlanguage: version: \"v0.18.0\"\n",
 		// written like `cue mod upgrade` migrates a plugin: the definition is opened with `...` to declare fields next
 		// to it, __closeAll keeps the struct closed like the embedding did before, and the alias is in the postfix form.
@@ -309,11 +306,5 @@ spec: close(__closeAll({
 
 #base: a: string
 `,
-	}
-	for name, content := range files {
-		path := filepath.Join(dir, name)
-		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750))
-		require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
-	}
-	return dir
+	})
 }

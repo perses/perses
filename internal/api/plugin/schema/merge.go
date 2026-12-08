@@ -49,9 +49,14 @@ func generateSchemaDisjunction(ctx *cue.Context, schemas []LoadSchema) (schemaDi
 		return strings.Compare(a.Name, b.Name)
 	})
 
+	upgrader := apiCue.NewInstanceUpgrader()
 	for _, ls := range schemas {
 		// build instance for all schemas
-		inst := ctx.BuildInstance(ls.Instance, cue.InferBuiltins(true))
+		upgraded, err := upgrader.Upgrade(ls.Instance)
+		if err != nil {
+			return schemaDisjunction{}, fmt.Errorf("could not upgrade %s plugin schema: %w", ls.Name, err)
+		}
+		inst := ctx.BuildInstance(upgraded, cue.InferBuiltins(true))
 		if inst.Err() != nil {
 			return schemaDisjunction{}, fmt.Errorf("error while building instance %s: %w", ls.Name, inst.Err())
 		}
@@ -60,9 +65,9 @@ func generateSchemaDisjunction(ctx *cue.Context, schemas []LoadSchema) (schemaDi
 		if err != nil {
 			return schemaDisjunction{}, fmt.Errorf("could not process %s plugin schema: %w", ls.Name, err)
 		}
-		castExpr, err = upgradeSchema(castExpr, ls)
+		castExpr, err = apiCue.ParseExpr(castExpr)
 		if err != nil {
-			return schemaDisjunction{}, err
+			return schemaDisjunction{}, fmt.Errorf("could not process %s plugin schema: %w", ls.Name, err)
 		}
 		defName := pluginDefinitionName(ls.Kind, ls.Name)
 		// names that only differ by a character replaced in the definition name must not be merged into the same definition
@@ -201,8 +206,13 @@ func GenerateSchemaDefinitions(ctx *cue.Context, schemas []LoadSchema) (cue.Valu
 	})
 
 	result := ctx.CompileString("{}")
+	upgrader := apiCue.NewInstanceUpgrader()
 	for _, ls := range schemas {
-		value := ctx.BuildInstance(ls.Instance, cue.InferBuiltins(true))
+		upgraded, err := upgrader.Upgrade(ls.Instance)
+		if err != nil {
+			return cue.Value{}, fmt.Errorf("could not upgrade %s plugin schema: %w", ls.Name, err)
+		}
+		value := ctx.BuildInstance(upgraded, cue.InferBuiltins(true))
 		if value.Err() != nil {
 			return cue.Value{}, fmt.Errorf("unable to build instance %s: %w", ls.Name, value.Err())
 		}
@@ -211,9 +221,9 @@ func GenerateSchemaDefinitions(ctx *cue.Context, schemas []LoadSchema) (cue.Valu
 		if err != nil {
 			return cue.Value{}, err
 		}
-		expr, err = upgradeSchema(expr, ls)
+		expr, err = apiCue.ParseExpr(expr)
 		if err != nil {
-			return cue.Value{}, err
+			return cue.Value{}, fmt.Errorf("could not process %s plugin schema: %w", ls.Name, err)
 		}
 		result = result.FillPath(defPath, expr)
 	}
@@ -221,18 +231,4 @@ func GenerateSchemaDefinitions(ctx *cue.Context, schemas []LoadSchema) (cue.Valu
 		return cue.Value{}, fmt.Errorf("building schema value: %w", result.Err())
 	}
 	return result, nil
-}
-
-// upgradeSchema rewrites the exported schema of a plugin for the language version of the served schemas, which compose
-// the plugin schemas whatever the language version they are written for.
-func upgradeSchema(expr ast.Expr, ls LoadSchema) (ast.Expr, error) {
-	version, err := apiCue.InstanceLanguageVersion(ls.Instance)
-	if err != nil {
-		return nil, fmt.Errorf("could not process %s plugin schema: %w", ls.Name, err)
-	}
-	upgraded, err := apiCue.UpgradeExpr(expr, version)
-	if err != nil {
-		return nil, fmt.Errorf("could not process %s plugin schema: %w", ls.Name, err)
-	}
-	return upgraded, nil
 }

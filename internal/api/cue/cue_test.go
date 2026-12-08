@@ -19,10 +19,8 @@ import (
 
 	"cuelang.org/go/cue"
 	"cuelang.org/go/cue/ast"
-	"cuelang.org/go/cue/build"
 	"cuelang.org/go/cue/cuecontext"
 	"cuelang.org/go/cue/parser"
-	"cuelang.org/go/mod/modfile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -84,112 +82,7 @@ func TestMarshalDeclaresSchemaLanguageVersion(t *testing.T) {
 	data, err := Marshal(v)
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(string(data), `@version("v0.18.0")`+"\n"), "unexpected schema:\n%s", data)
-	assertSchemaOfTestSource(t, ctx, data)
-}
-
-func TestUpgradeExpr(t *testing.T) {
-	// `b` is declared next to the embedded definition #A, which the strict embedding of the language v0.18.0 rejects,
-	// and the alias of #C is in the prefix form, which this version rejects.
-	const legacySource = "#A: {a: string}\n#B: {#A, b: string}\n#C: [Name=string]: {name: Name}\n"
-	testSuites := []struct {
-		title   string
-		source  string
-		version string
-	}{
-		{
-			title:   "schema of the language version of the plugins without a CUE module",
-			source:  legacySource,
-			version: LegacyLanguageVersion,
-		},
-		{
-			title:   "schema of an older language version",
-			source:  legacySource,
-			version: "v0.16.1",
-		},
-		{
-			title:   "schema of the language version of the served schemas",
-			source:  "#A: {a: string}\n#B: {#A..., b: string}\n#C: [string]~(Name,_): {name: Name}\n",
-			version: SchemaLanguageVersion,
-		},
-	}
-	for _, test := range testSuites {
-		t.Run(test.title, func(t *testing.T) {
-			ctx := cuecontext.New()
-			expr := exportTestSource(t, ctx, test.source, test.version)
-			upgraded, err := UpgradeExpr(expr, test.version)
-			require.NoError(t, err)
-			v := ctx.BuildExpr(upgraded)
-			require.NoError(t, v.Err())
-			data, err := Marshal(v)
-			require.NoError(t, err)
-			assertSchemaOfTestSource(t, ctx, data)
-		})
-	}
-}
-
-// TestUpgradeExprIsRequired checks the reason of UpgradeExpr: exporting a schema for a more recent language version
-// keeps the syntax of its version, which has another meaning in the more recent one. Here the strict embedding of the
-// served schema rejects `b`, declared next to the embedded definition #A.
-func TestUpgradeExprIsRequired(t *testing.T) {
-	ctx := cuecontext.New()
-	data, err := Marshal(buildTestSource(t, ctx, "#A: {a: string}\n#B: {#A, b: string}\n", LegacyLanguageVersion))
-	require.NoError(t, err)
-	assert.ErrorContains(t, ctx.CompileBytes(data).Err(), "#B.b: field not allowed")
-}
-
-func TestUpgradeExprKeepsBuiltinPackages(t *testing.T) {
-	ctx := cuecontext.New()
-	expr := exportTestSource(t, ctx, "import \"strings\"\n#A: {a: string & strings.MinRunes(2)}\n", LegacyLanguageVersion)
-	upgraded, err := UpgradeExpr(expr, LegacyLanguageVersion)
-	require.NoError(t, err)
-	v := ctx.BuildExpr(upgraded)
-	require.NoError(t, v.Err())
-	a := v.LookupPath(cue.ParsePath("#A"))
-	assert.NoError(t, a.Unify(ctx.CompileString(`{a: "ab"}`)).Validate(cue.Concrete(true)))
-	assert.Error(t, a.Unify(ctx.CompileString(`{a: "a"}`)).Validate(cue.Concrete(true)))
-}
-
-func TestUpgradeExprRejectsMoreRecentLanguageVersion(t *testing.T) {
-	_, err := UpgradeExpr(ast.NewStruct(), "v0.99.0")
-	assert.EqualError(t, err, "the CUE language version v0.99.0 is more recent than the version of the served schemas "+SchemaLanguageVersion)
-}
-
-// buildTestSource builds the source, written for the language version `version`, like the schema of a plugin.
-func buildTestSource(t *testing.T, ctx *cue.Context, source string, version string) cue.Value {
-	t.Helper()
-	f, err := parser.ParseFile("schema.cue", source, parser.Version(version))
-	require.NoError(t, err)
-	// the schema of a plugin is an instance of its CUE module, which declares its language version
-	inst := build.NewContext().NewInstance("", nil)
-	inst.ModuleFile = &modfile.File{Language: &modfile.Language{Version: version}}
-	require.NoError(t, inst.AddSyntax(f))
-	v := ctx.BuildInstance(inst)
-	require.NoError(t, v.Err())
-	return v
-}
-
-// exportTestSource exports the source, written for the language version `version`, like a plugin schema is exported
-// before being composed with the other ones.
-func exportTestSource(t *testing.T, ctx *cue.Context, source string, version string) ast.Expr {
-	t.Helper()
-	expr, err := ValueToASTExpr(buildTestSource(t, ctx, source, version))
-	require.NoError(t, err)
-	return expr
-}
-
-// assertSchemaOfTestSource checks the served schema of the test sources, compiled like `cue vet` does.
-func assertSchemaOfTestSource(t *testing.T, ctx *cue.Context, data []byte) {
-	t.Helper()
-	schema := ctx.CompileBytes(data)
-	require.NoError(t, schema.Err(), "unexpected schema:\n%s", data)
-	b := schema.LookupPath(cue.ParsePath("#B"))
-	assert.NoError(t, b.Unify(ctx.CompileString(`{a: "a", b: "b"}`)).Validate(cue.Concrete(true)))
-	assert.Error(t, b.Unify(ctx.CompileString(`{a: "a", b: "b", c: "c"}`)).Validate(cue.Concrete(true)))
-	c := schema.LookupPath(cue.ParsePath("#C"))
-	if c.Exists() {
-		assert.NoError(t, c.Unify(ctx.CompileString(`{x: name: "x"}`)).Validate(cue.Concrete(true)))
-		assert.Error(t, c.Unify(ctx.CompileString(`{x: name: "y"}`)).Validate(cue.Concrete(true)))
-	}
+	assertSchemaOfTestSource(t, ctx.CompileBytes(data))
 }
 
 func TestCueValueToHTTPDataRemoveExplicitErrorComment(t *testing.T) {
