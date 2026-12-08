@@ -288,7 +288,7 @@ func TestFieldsBuilder_pathlessFieldsKeepTheDocumentOrder(t *testing.T) {
 }
 
 // setMaxDataSize lowers the maximum size of the data of a document for the duration of the test.
-func setMaxDataSize(t *testing.T, size uint64) {
+func setMaxDataSize(t *testing.T, size int) {
 	t.Helper()
 	previous := maxDataSize
 	maxDataSize = size
@@ -315,6 +315,34 @@ func TestFieldsBuilder_stopsAtTheFirstFieldNotFitting(t *testing.T) {
 
 	b.reset()
 	assert.False(t, b.tooLarge)
+}
+
+func TestFieldsBuilder_rejectsAValueLargerThanTheLimitBeforeCopyingIt(t *testing.T) {
+	setMaxDataSize(t, 10)
+	var b fieldsBuilder
+	b.reset()
+	b.appendPathlessField(strings.Repeat("x", 1000))
+
+	assert.True(t, b.tooLarge)
+	assert.Empty(t, b.fields)
+	assert.Zero(t, cap(b.data))
+}
+
+// A key with @dig finds a value nested N levels deep once per level, with a path of up to N components: the data grows
+// with the square of the nesting depth, until the limit stops it. Without the limit, the data would take 90 KB.
+func TestExtractKeyFields_deepNestingStopsAtTheLimit(t *testing.T) {
+	setMaxDataSize(t, 10_000)
+	const depth = 300
+	doc := `{"spec":` + strings.Repeat(`{"a":`, depth) + `"x"` + strings.Repeat(`}`, depth) + `}`
+	k, err := newIndexedKey("spec.@dig:a")
+	require.NoError(t, err)
+	var b fieldsBuilder
+	b.reset()
+	b.extractKeyFields(rawDocument(doc), 0, k)
+
+	assert.True(t, b.tooLarge)
+	assert.NotEmpty(t, b.fields)
+	assert.LessOrEqual(t, len(b.data), maxDataSize)
 }
 
 // FuzzExtractFields checks that, for any supported key, the values extracted are the ones gjson returns for the key,

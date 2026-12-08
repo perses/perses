@@ -583,6 +583,53 @@ func TestRefreshKeepsIndexWhenStreamFails(t *testing.T) {
 	assert.ElementsMatch(t, []string{"keep", "also"}, dashboardNames(t, c, "demo"))
 }
 
+// The refresh reuses a single fieldsBuilder for every dashboard: the fields of a dashboard must not leak into the next.
+func TestRefresh_fieldsDontLeakBetweenDashboards(t *testing.T) {
+	c := New(config.Search{IndexKeys: config.IndexKeys{Dashboard: []string{"metadata.tags", "spec.panels.@dig:display.name"}}}, newDisabledAuthz(t), nil).(*client)
+	c.dao = &streamDAO{docs: []json.RawMessage{
+		json.RawMessage(`{
+			"kind": "Dashboard",
+			"metadata": {"name": "first", "project": "demo", "tags": ["alpha", "shared"]},
+			"spec": {"panels": {"cpu": {"spec": {"display": {"name": "CPU usage"}}}, "mem": {"spec": {"display": {"name": "Memory"}}}}}
+		}`),
+		json.RawMessage(`{
+			"kind": "Dashboard",
+			"metadata": {"name": "second", "project": "demo", "tags": ["shared"]},
+			"spec": {"panels": {"disk": {"spec": {"display": {"name": "Disk"}}}}}
+		}`),
+	}}
+	require.NoError(t, c.Refresh())
+
+	for _, tc := range []struct {
+		text     string
+		expected map[string]FieldMatch
+	}{
+		{text: "alpha", expected: map[string]FieldMatch{
+			"first": {Original: "alpha", Key: "metadata.tags", Path: []string{"metadata", "tags", "0"}},
+		}},
+		{text: "shared", expected: map[string]FieldMatch{
+			"first":  {Original: "shared", Key: "metadata.tags", Path: []string{"metadata", "tags", "1"}},
+			"second": {Original: "shared", Key: "metadata.tags", Path: []string{"metadata", "tags", "0"}},
+		}},
+		{text: "Memory", expected: map[string]FieldMatch{
+			"first": {Original: "Memory", Key: "spec.panels.@dig:display.name", Path: []string{"spec", "panels", "mem", "spec", "display", "name"}},
+		}},
+		{text: "Disk", expected: map[string]FieldMatch{
+			"second": {Original: "Disk", Key: "spec.panels.@dig:display.name", Path: []string{"spec", "panels", "disk", "spec", "display", "name"}},
+		}},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			results, err := c.Search(nil, v1.KindDashboard, "demo", tc.text)
+			require.NoError(t, err)
+			found := make(map[string]FieldMatch, len(results))
+			for _, result := range results {
+				found[result.Metadata.GetName()] = FieldMatch{Original: result.Original, Key: result.Key, Path: result.Path}
+			}
+			assert.Equal(t, tc.expected, found)
+		})
+	}
+}
+
 func dashboardRaw(name string) json.RawMessage {
 	return json.RawMessage(fmt.Sprintf(`{"kind":"Dashboard","metadata":{"name":%q,"project":"demo"},"spec":{}}`, name))
 }

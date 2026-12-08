@@ -17,7 +17,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -194,10 +193,14 @@ type fieldsBuilder struct {
 	tooLarge bool
 }
 
-// maxDataSize is the maximum size of the data of a document, as the fields store 32-bit offsets. It is a uint64, as
-// math.MaxUint32 overflows int on 32-bit platforms.
+// maxDataSize is the maximum size, in bytes, of the data of a document: its indexed values and the end of their paths.
+// The indexed values are usually names and titles, which take a few kilobytes. But a key with @dig finds a value
+// nested N levels deep once per level, each time with a path of up to N components: the data grows with the square of
+// the nesting depth, and would take gigabytes for a dashboard of a few megabytes. The limit also keeps the offsets of
+// the fields far below the 32 bits they are stored in, and the data below the maximum length of a slice on 32-bit
+// platforms.
 // It is a variable, so it can be lowered in tests.
-var maxDataSize uint64 = math.MaxUint32
+var maxDataSize = 32 << 20
 
 func (b *fieldsBuilder) reset() {
 	b.data = b.data[:0]
@@ -225,6 +228,11 @@ func (b *fieldsBuilder) appendKeyField(value string, path []string, key uint32) 
 		return
 	}
 	start := len(b.data)
+	// The value is checked before it is copied, as it can be large. Its path, much smaller, is checked once appended.
+	if len(value) > maxDataSize-start {
+		b.tooLarge = true
+		return
+	}
 	b.data = append(b.data, value...)
 	valueEnd := len(b.data)
 	for _, p := range path {
@@ -236,7 +244,7 @@ func (b *fieldsBuilder) appendKeyField(value string, path []string, key uint32) 
 		}
 	}
 	end := len(b.data)
-	if uint64(end) > maxDataSize {
+	if end > maxDataSize {
 		b.data = b.data[:start]
 		b.tooLarge = true
 		return
