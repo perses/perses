@@ -26,9 +26,9 @@ import (
 // Another example, for the pattern `fuz`, with the string `fzduzf`, the corresponding intervals will be:
 // [ { from: 0, to: 0 }, { from: 3, to: 4 } ]
 type MatchingInterval struct {
-	From uint64 `json:"from"`
+	From uint64 `json:"from" yaml:"from"`
 	// To is always superior to From
-	To uint64 `json:"to"`
+	To uint64 `json:"to" yaml:"to"`
 }
 
 func (m MatchingInterval) Size() uint64 {
@@ -45,27 +45,27 @@ type SearchResult struct {
 	DisplayName string `json:"displayName" yaml:"displayName"`
 	// FieldMatch is the field of the resource that matches the query. Its fields are serialized with the ones of the
 	// result. It is nil when the resources are listed, i.e. when the query is empty, which keeps the result small.
-	*FieldMatch
+	*FieldMatch `yaml:",inline"`
 }
 
 // FieldMatch is a field of a resource that matches a search query: its value, its location in the resource, and the
 // position of the characters of its value that match the query.
 type FieldMatch struct {
 	// The original string that matches the query.
-	Original string `json:"original,omitempty"`
+	Original string `json:"original,omitempty" yaml:"original,omitempty"`
 	// Key is the index key (as configured in the search config) of the field matching the query.
 	// For example, "metadata.tags" when the query matches one of the tags of the resource.
-	Key string `json:"key,omitempty"`
+	Key string `json:"key,omitempty" yaml:"key,omitempty"`
 	// Path is the location of the field matching the query in the resource.
 	// For example, ["metadata", "tags", "1"] when the query matches the second tag of the resource.
 	// It is empty if the index key uses a syntax for which the path can't be determined, or if the value has been found
 	// inside a string, e.g. gjson selects 1 in the string "[1]" with the key "@dig:0".
-	Path []string `json:"path,omitempty"`
+	Path []string `json:"path,omitempty" yaml:"path,omitempty"`
 	// The list of intervals that match the query.
-	Intervals []MatchingInterval `json:"intervals,omitempty"`
+	Intervals []MatchingInterval `json:"intervals,omitempty" yaml:"intervals,omitempty"`
 	// Score is the score of the match, the higher the score, the better the match.
 	// When there is a perfect match, then the number is infinite.
-	Score uint64 `json:"score,omitempty"`
+	Score uint64 `json:"score,omitempty" yaml:"score,omitempty"`
 }
 
 type Query struct {

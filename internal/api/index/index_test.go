@@ -30,6 +30,7 @@ import (
 	"github.com/perses/perses/pkg/model/api/v1/role"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
 
 // newDisabledAuthz returns an authorization.Authorization implementation with authorization disabled.
@@ -528,6 +529,20 @@ func TestClientSearchAndList_jsonShapeOfTheResults(t *testing.T) {
 	assert.Equal(t, "production", foundJSON["original"])
 	assert.Equal(t, "metadata.tags", foundJSON["key"])
 	assert.Equal(t, []any{"metadata", "tags", "1"}, foundJSON["path"])
+
+	// The fields of the match are at the top level of the YAML too.
+	data, err = yaml.Marshal(listed[0])
+	require.NoError(t, err)
+	var listedYAML map[string]any
+	require.NoError(t, yaml.Unmarshal(data, &listedYAML))
+	assert.ElementsMatch(t, []string{"metadata", "displayName"}, slices.Collect(maps.Keys(listedYAML)))
+	data, err = yaml.Marshal(found[0])
+	require.NoError(t, err)
+	var foundYAML map[string]any
+	require.NoError(t, yaml.Unmarshal(data, &foundYAML))
+	assert.ElementsMatch(t, []string{"metadata", "displayName", "original", "key", "path", "intervals", "score"}, slices.Collect(maps.Keys(foundYAML)))
+	assert.Equal(t, "metadata.tags", foundYAML["key"])
+	assert.Equal(t, []any{"metadata", "tags", "1"}, foundYAML["path"])
 }
 
 func TestRefreshDropsDashboardsMissingFromDatabase(t *testing.T) {

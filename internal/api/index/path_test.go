@@ -260,6 +260,33 @@ func TestIndexedField_path(t *testing.T) {
 	assert.Equal(t, "spec", b.fields[1].path(data, keys)[0])
 }
 
+// The values of the keys falling back to gjson are indexed in the order of the document, as the search returns the
+// first field matching the query.
+func TestFieldsBuilder_pathlessFieldsKeepTheDocumentOrder(t *testing.T) {
+	var doc strings.Builder
+	expected := make([]decodedField, 0, 50)
+	doc.WriteString(`{"values": {`)
+	for i := range 50 {
+		if i > 0 {
+			doc.WriteByte(',')
+		}
+		value := "value" + strconv.Itoa(i)
+		doc.WriteString(`"key` + strconv.Itoa(i) + `": {"nested": "` + value + `"}`)
+		expected = append(expected, decodedField{key: "values|@this", value: value})
+	}
+	doc.WriteString(`}}`)
+	k, err := newIndexedKey("values|@this")
+	require.Error(t, err)
+	keys := []indexedKey{k}
+
+	for range 5 {
+		var b fieldsBuilder
+		b.reset()
+		b.extractKeyFields(rawDocument(doc.String()), 0, k)
+		assert.Equal(t, expected, decodeFields(keys, string(b.data), b.fields))
+	}
+}
+
 // setMaxDataSize lowers the maximum size of the data of a document for the duration of the test.
 func setMaxDataSize(t *testing.T, size uint64) {
 	t.Helper()

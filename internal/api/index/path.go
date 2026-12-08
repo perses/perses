@@ -343,19 +343,25 @@ func (b *fieldsBuilder) flattenFields(value gjson.Result, path []string) {
 // It is used for the values whose path can't be determined.
 func (b *fieldsBuilder) recursiveDeepExtractFields(fs []gjson.Result) {
 	for _, f := range fs {
-		if !f.Exists() {
-			continue
-		}
-		if f.IsArray() {
-			b.recursiveDeepExtractFields(f.Array())
-		} else if f.IsObject() {
-			for _, v := range f.Map() {
-				b.recursiveDeepExtractFields([]gjson.Result{v})
-			}
-		} else {
-			b.appendPathlessField(f.String())
-		}
+		b.extractPathlessFields(f)
 	}
+}
+
+// extractPathlessFields appends every scalar value contained in the given value, without their path, in the order of
+// the document: the search returns the first field matching the query, so the order must not change from an
+// indexation to another, unlike the iteration over a map.
+func (b *fieldsBuilder) extractPathlessFields(value gjson.Result) {
+	if !value.Exists() {
+		return
+	}
+	if value.IsArray() || value.IsObject() {
+		value.ForEach(func(_, child gjson.Result) bool {
+			b.extractPathlessFields(child)
+			return true
+		})
+		return
+	}
+	b.appendPathlessField(value.String())
 }
 
 // forEachChild calls fn with the name (the key or the index) of each child of an object or an array.
