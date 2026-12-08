@@ -32,6 +32,8 @@ import (
 	v1 "github.com/perses/perses/pkg/model/api/v1"
 	datasourceSpec "github.com/perses/spec/go/datasource"
 	"github.com/perses/spec/go/plugin"
+	"github.com/sirupsen/logrus"
+	logrustest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -186,16 +188,29 @@ func TestApply_UpdatesExistingOwnedDatasource(t *testing.T) {
 }
 
 func TestApply_DoesNotTakeOverAnotherDiscoverysDatasource(t *testing.T) {
+	hook := logrustest.NewLocal(logrus.StandardLogger())
 	// ds-b1 is owned by kube-staging; kube-prod must not overwrite it.
-	fake := newFakeService(storeEntity("ds-b1", "kube-staging"))
+	stored := storeEntity("ds-b1", "kube-staging")
+	stored.Spec.Default = true
+	fake := newFakeService(stored)
 	svc := New(false, fake, v1.DiscoverySource{Name: "kube-prod", Type: v1.DiscoveryTypeKubernetes})
 
 	// Apply succeeds (collision is warned and skipped, not propagated as an error).
-	require.NoError(t, svc.Apply(context.Background(), []*v1.GlobalDatasource{makeEntity("ds-b1")}))
+	for range 2 {
+		require.NoError(t, svc.Apply(context.Background(), []*v1.GlobalDatasource{makeEntity("ds-b1")}))
+	}
 
 	ds := fake.store["ds-b1"]
 	require.NotNil(t, ds)
 	assert.Equal(t, "kube-staging", ds.Source.Discovery.Name, "ownership must not change")
+	assert.True(t, ds.Spec.Default, "the spec must not change")
+	warnings := 0
+	for _, entry := range hook.AllEntries() {
+		if entry.Level == logrus.WarnLevel {
+			warnings++
+		}
+	}
+	assert.Equal(t, 1, warnings, "the collision must be warned once")
 }
 
 func TestApply_AdoptsNilSourceDatasource(t *testing.T) {
