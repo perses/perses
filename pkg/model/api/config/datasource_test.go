@@ -279,3 +279,10 @@ func TestHTTPProxyConfig_Verify_allowedSchemes(t *testing.T) {
 	invalid := HTTPProxyConfig{AllowedSchemes: []string{"file"}}
 	assert.EqualError(t, invalid.Verify(), `datasource.proxy.http.allowed_schemes: "file" is not supported, only 'http' and 'https' are accepted`)
 }
+
+func TestGlobalDatasourceConfig_Verify_rejectsDuplicateDiscoveryNames(t *testing.T) {
+	unique := GlobalDatasourceConfig{Discovery: []GlobalDatasourceDiscovery{{Name: "kube-prod"}, {Name: "kube-staging"}}}
+	assert.NoError(t, unique.Verify())
+	duplicate := GlobalDatasourceConfig{Discovery: []GlobalDatasourceDiscovery{{Name: "kube-prod"}, {Name: "kube-staging"}, {Name: "kube-prod"}}}
+	assert.EqualError(t, duplicate.Verify(), `duplicate discovery name "kube-prod": each discovery must have a unique name`)
+}
