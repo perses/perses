@@ -102,7 +102,10 @@ func (b *bindingUsers) of(spec v1.RoleBindingSpec) (users []string, isAllUsers b
 //   - only the subjects that are existing users get permissions,
 //   - the permissions granted through the wildcard subject are stored once (see cache.allUsersPermissions),
 //   - a binding referencing a role that doesn't exist is ignored,
-//   - the permissions of a user (for a given project) are ordered like the bindings granting them.
+//   - the permissions granted to a user by name (for a given project) are ordered like the bindings granting them,
+//     and so are the permissions granted through the wildcard subject. The two lists are kept apart: GetPermissions
+//     returns the permissions granted by name before the ones granted through the wildcard subject, whatever the
+//     order of the bindings.
 //
 // The subjects of a binding are expected to be unique, as guaranteed by the unmarshalling of v1.RoleBindingSpec.
 // A binding built without being unmarshalled could list a user several times: the user would then get the permissions
