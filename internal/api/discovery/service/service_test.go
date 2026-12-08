@@ -249,10 +249,10 @@ func TestApplyService_PreservesDefault(t *testing.T) {
 	entities[1].Spec.Default = true
 	require.NoError(t, svc.Apply(context.Background(), entities))
 
-	for _, want := range entities {
-		ds := fake.store[want.Metadata.Name]
-		require.NotNil(t, ds, "datasource %q should have been created", want.Metadata.Name)
-		assert.Equal(t, want.Spec.Default, ds.Spec.Default, "Default must survive Apply unchanged for %q", want.Metadata.Name)
+	for name, wantDefault := range map[string]bool{"ds-a1": false, "ds-a2": true, "ds-a3": false} {
+		ds := fake.store[name]
+		require.NotNil(t, ds, "datasource %q should have been created", name)
+		assert.Equal(t, wantDefault, ds.Spec.Default, "Default must survive Apply unchanged for %q", name)
 	}
 }
 
