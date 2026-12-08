@@ -291,10 +291,13 @@ func TestApply_RealService_StampsSource(t *testing.T) {
 	realSvc := newRealGlobalDatasourceService(t)
 	svc := New(false, realSvc, v1.DiscoverySource{Name: "kube-prod", Type: v1.DiscoveryTypeKubernetes})
 
-	require.NoError(t, svc.Apply(context.Background(), []*v1.GlobalDatasource{realEntity("ds-a1")}))
+	entity := realEntity("ds-a1")
+	entity.Spec.Default = true
+	require.NoError(t, svc.Apply(context.Background(), []*v1.GlobalDatasource{entity}))
 
 	got, err := realSvc.Get(apiInterface.Parameters{Name: "ds-a1"})
 	require.NoError(t, err)
+	assert.True(t, got.Spec.Default)
 	require.NotNil(t, got.Source.GetDiscovery(), "Apply must persist the discovery source via CreateForDiscovery")
 	assert.Equal(t, "kube-prod", got.Source.Discovery.Name)
 	assert.Equal(t, v1.DiscoveryTypeKubernetes, got.Source.Discovery.Type)
