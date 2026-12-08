@@ -14,9 +14,11 @@ provided by the plugin. This is what allows a plugin to be added at runtime with
 
 ## Overview
 
-When a resource is created or updated, it goes through the following stages. The first error stops the validation and
-is returned to the client (HTTP 400). The diagram is a logical view: the model checks always come first, but in the code
-some resource checks run after the plugin checks (e.g. the destination of the proxy of the local datasources).
+When a resource is created or updated, it goes through the following stages. The first failing check stops the
+validation and its error is returned to the client (HTTP 400). In a dashboard, the plugin checks report all the invalid
+panels, variables or annotations at once. The diagram is a logical view: the model checks always come first, but the
+order of the other checks differs between the entry points. For example, on the server, the destination of the proxy of
+the local datasources is checked after the plugin checks and the custom lint rules.
 
 ```mermaid
 flowchart TD
@@ -70,12 +72,16 @@ They are implemented in [`internal/api/validate`](https://github.com/perses/pers
 - **Links**: the URL of a dashboard link must be relative or use an allowed scheme (`http`, `https`, `mailto`…), so that
   following a link can't execute a script (see
   [`link.go`](https://github.com/perses/perses/blob/main/internal/api/validate/link.go)).
+- **Datasource proxy**: the `proxy` of a datasource plugin is decoded and validated in Go, with the types of
+  `perses/spec` (e.g. the URL of an HTTP proxy can't be empty, the driver of an SQL proxy must be supported), in
+  addition to the CUE schema of the plugin. This check doesn't need any plugin schema.
 - **Default datasources**: there can be only one default datasource per plugin kind, among the local datasources of a
   dashboard, and among the project or global datasources.
 - **Server configuration**: the timeout of the HTTP proxy of a datasource can't exceed the maximum set by the server,
-  the destination of the proxy must be allowed by the
-  [datasource proxy configuration](./configuration/configuration.md#datasourceproxy-config), and local datasources and
-  variables are refused when the configuration disables them.
+  and the destination of the proxy must be allowed by the
+  [datasource proxy configuration](./configuration/configuration.md#datasourceproxy-config). The local datasources and
+  variables of a dashboard are refused when the configuration disables them, and the TTL of an ephemeral dashboard can't
+  exceed the maximum TTL of the configuration.
 
 ## What CUE checks
 
@@ -83,11 +89,11 @@ The plugin checks are implemented in
 [`internal/api/plugin/schema`](https://github.com/perses/perses/tree/main/internal/api/plugin/schema). They apply to
 every plugin found in a resource:
 
-| Resource   | Plugins checked                                                          |
-|------------|--------------------------------------------------------------------------|
-| Dashboard  | panels, queries of the panels, variables, annotations, local datasources |
-| Datasource | the datasource plugin                                                    |
-| Variable   | the variable plugin (list variables)                                     |
+| Resource                         | Plugins checked                                                          |
+|----------------------------------|--------------------------------------------------------------------------|
+| Dashboard or ephemeral dashboard | panels, queries of the panels, variables, annotations, local datasources |
+| Datasource                       | the datasource plugin                                                    |
+| Variable                         | the variable plugin (list variables)                                     |
 
 For each plugin, the server looks for the schema matching its `kind` and, when given, the `version` and `registry` of
 its `metadata`. If no schema is found, the validation fails. Otherwise, the plugin is unified with the schema and the
@@ -104,8 +110,8 @@ The way to write the schema of a plugin is described in [CUE in Perses](./plugin
 
 ## Where validation runs
 
-The same Go package (`internal/api/validate`) is used by the API and by the CLI, so a resource is validated the same
-way wherever it comes from. What changes is the information available: the CLI doesn't know the configuration of a
+The same Go package (`internal/api/validate`) is used by the API and by the CLI, so most of the checks are the same
+wherever the resource comes from. What changes is the information available: the CLI doesn't know the configuration of a
 server, nor the variables of a project, unless it asks a server.
 
 | Entry point                                        | Model checks | Resource checks                       | Plugin checks (CUE)                            | Custom lint rules            |
@@ -116,34 +122,46 @@ server, nor the variables of a project, unless it asks a server.
 | `percli lint --online`                             | yes          | yes, done by the server               | yes, done by the server                        | yes, fetched from the server |
 | `percli lint --schema <file>`                      | yes          | yes, without the server configuration | dashboards only, against the downloaded schema | with `--custom-rule.path`    |
 
-Without any of these flags, `percli lint` only decodes the resources (model checks). See [`percli lint`](./cli.md#linter)
-for the usage.
+Without `--plugin.path`, `--online` or `--schema`, `percli lint` only decodes the resources (model checks), and
+`--custom-rule.path` alone has no effect. See [`percli lint`](./cli.md#linter) for the usage.
 
 The `--schema` mode validates the whole dashboard against the complete dashboard schema of a server (see
-[Plugin schemas](#plugin-schemas)). Unlike the other modes, it also rejects the unknown or misspelled fields, which are
-otherwise ignored when decoding the resource.
+[Plugin schemas](#plugin-schemas)). Unlike the other modes, it also rejects the unknown or misspelled fields outside the
+plugins, which are otherwise ignored when decoding the resource. Inside the plugins, the unknown fields are rejected in
+every mode when the plugin schema is closed.
+
+There are a few differences between the entry points:
+
+- The name of a variable is verified when a project variable is created, by `POST /api/validate/...` and by
+  `percli lint`, but not when
+  a project variable is updated, nor when a global variable is created or updated.
+- Only the creation or update of a datasource verifies that there is one default datasource per plugin kind among the
+  existing datasources. A datasource reported as valid by `POST /api/validate/...` or `percli lint` can therefore be
+  refused when it is saved.
 
 ## Plugin schemas
 
 ### Loading
 
 A plugin module provides its schemas as CUE files of the `model` package, in the folder given by `schemasPath` in its
-module definition, usually `schemas` (see [Create a plugin](./plugins/creation.md)). At startup, the server extracts the plugin archives and loads the schemas of
-every module (see [Loading plugin](./configuration/load-plugin.md)). Each schema must define a `kind` and a `spec`. The
-schemas are stored by plugin type (datasource, panel, query, variable, annotation), by name, and by version and
-registry, so that several versions of the same plugin can be loaded side by side.
+module definition, usually `schemas` (see [Create a plugin](./plugins/creation.md)). At startup, the server extracts the
+plugin archives and loads the schemas of every module (see [Loading plugin](./configuration/load-plugin.md)). Each
+schema must define a `kind` and a `spec`. The schemas are stored by plugin type (datasource, panel, query, variable,
+annotation), by name, and by version and registry, so that several versions of the same plugin can be loaded side by
+side.
 
-A plugin in development mode, registered with `percli plugin start`, is loaded on top of them: when it matches the kind and the
-metadata of a plugin, its schema takes precedence over the one of the archives. It is removed when `percli plugin start`
-stops.
+A plugin in development mode, registered with `percli plugin start`, is loaded on top of them: when it matches the kind
+and the metadata of a plugin, its schema takes precedence over the one of the archives. It is removed when
+`percli plugin start` stops.
 
 ### Complete dashboard schema
 
 The server can also generate a complete CUE schema of a dashboard, defined as `#Dashboard`. It is built at runtime from
-the Go type of the dashboard and, for each plugin type, from the disjunction of all the loaded schemas (see
+the Go type of the dashboard and, for each plugin type, from the disjunction of the loaded schemas (see
 [`dashboard.go`](https://github.com/perses/perses/blob/main/internal/api/plugin/schema/dashboard.go) and
-[`merge.go`](https://github.com/perses/perses/blob/main/internal/api/plugin/schema/merge.go)). It therefore matches
-exactly the version of the server and the plugins it loads.
+[`merge.go`](https://github.com/perses/perses/blob/main/internal/api/plugin/schema/merge.go)). It therefore matches the
+version of the server and the plugins it loads. It contains one schema per plugin name, the one of the plugin in
+development mode first: when several versions of a plugin are loaded, only one of them is part of this schema.
 
 The schemas are exposed by the API and the CLI:
 
