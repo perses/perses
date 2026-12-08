@@ -140,6 +140,8 @@ func TestGeneratedDashboardSchemaValidatesDashboards(t *testing.T) {
 		title     string
 		dashboard string
 		wantErr   bool
+		// errContains is checked when set, to make sure the dashboard is rejected for the expected reason
+		errContains string
 	}{
 		{
 			title:     "server-managed metadata (createdAt, updatedAt, version) is optional",
@@ -154,6 +156,18 @@ func TestGeneratedDashboardSchemaValidatesDashboards(t *testing.T) {
 			title:     "project is still required",
 			dashboard: `{"kind": "Dashboard", "metadata": {"name": "test"}, "spec": {"panels": {}, "layouts": [], "duration": "1h"}}`,
 			wantErr:   true,
+		},
+		{
+			title:       "name is still required",
+			dashboard:   `{"kind": "Dashboard", "metadata": {"project": "test"}, "spec": {"panels": {}, "layouts": [], "duration": "1h"}}`,
+			wantErr:     true,
+			errContains: "#Dashboard.metadata.name: incomplete value",
+		},
+		{
+			title:       "unknown metadata fields are still rejected",
+			dashboard:   `{"kind": "Dashboard", "metadata": {"name": "test", "project": "test", "unknown": "x"}, "spec": {"panels": {}, "layouts": [], "duration": "1h"}}`,
+			wantErr:     true,
+			errContains: "#Dashboard.metadata.unknown: field not allowed",
 		},
 		{
 			title: "variable display without hidden",
@@ -261,6 +275,9 @@ func TestGeneratedDashboardSchemaValidatesDashboards(t *testing.T) {
 			err := dashboardDef.Unify(dashboard).Validate(cue.Concrete(true))
 			if test.wantErr {
 				assert.Error(t, err)
+				if test.errContains != "" {
+					assert.ErrorContains(t, err, test.errContains)
+				}
 			} else {
 				assert.NoError(t, err)
 			}
