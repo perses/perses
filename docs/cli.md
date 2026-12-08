@@ -269,6 +269,11 @@ The file starts with comments giving the server URL, its version and the downloa
 You can also get the schemas of the plugins with `percli schema get plugins`, or of a single plugin with
 `percli schema get plugins <name> [--version <version>] [--registry <registry>]`.
 
+The downloaded schemas declare the CUE language version they are written for with a `@version` attribute, so that the
+versions of CUE more recent than this one evaluate them the same way. From v0.18.0, CUE rejects this attribute in a file
+of a CUE module that declares a language version, like a Dashboard-as-Code repository: to use a schema with `cue vet`,
+save it outside your CUE module. `percli lint --schema` is not affected.
+
 ### Linter
 
 The CLI provides a command `lint` that is able to validate any data supported by Perses.

@@ -72,7 +72,8 @@ func TestCueValueToHTTPDataValidValue(t *testing.T) {
 
 func TestMarshalDeclaresSchemaLanguageVersion(t *testing.T) {
 	// `b` is declared next to the embedded definition #A, which the strict embedding of the language v0.18.0 rejects.
-	f, err := parser.ParseFile("schema.cue", "#A: {a: string}\n#B: {#A, b: string}\n", parser.Version(SchemaLanguageVersion))
+	// The alias of #C is written in the postfix form from the language v0.18.0, which the declared version rejects.
+	f, err := parser.ParseFile("schema.cue", "#A: {a: string}\n#B: {#A, b: string}\n#C: [Name=string]: {name: Name}\n", parser.Version(SchemaLanguageVersion))
 	require.NoError(t, err)
 	ctx := cuecontext.New()
 	v := ctx.BuildFile(f)
@@ -87,6 +88,9 @@ func TestMarshalDeclaresSchemaLanguageVersion(t *testing.T) {
 	require.NoError(t, schema.Err())
 	b := schema.LookupPath(cue.ParsePath("#B"))
 	assert.NoError(t, b.Unify(ctx.CompileString(`{a: "a", b: "b"}`)).Validate(cue.Concrete(true)))
+	c := schema.LookupPath(cue.ParsePath("#C"))
+	assert.NoError(t, c.Unify(ctx.CompileString(`{x: name: "x"}`)).Validate(cue.Concrete(true)))
+	assert.Error(t, c.Unify(ctx.CompileString(`{x: name: "y"}`)).Validate(cue.Concrete(true)))
 }
 
 func TestCueValueToHTTPDataRemoveExplicitErrorComment(t *testing.T) {

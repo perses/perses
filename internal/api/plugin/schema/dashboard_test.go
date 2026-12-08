@@ -99,8 +99,11 @@ func TestGeneratedDashboardSchemaValidatesDashboards(t *testing.T) {
 	panels, err := generateSchemaDisjunction(ctx, []LoadSchema{
 		loadSchemaFromTestdata(t, "testdata/schemas/panels/first"),
 		loadSchemaFromTestdata(t, "testdata/dashboard_schema/panels/palette"),
-		// its spec embeds definitions next to a field, which the strict embedding of the language v0.18.0 rejects
+		// its spec embeds definitions next to a field, which the strict embedding of the language v0.18.0 rejects.
+		// It has no CUE module, so it is loaded with the fallback language version.
 		loadSchemaFromTestdata(t, "testdata/schemas/panels/disjunct"),
+		// its spec has an alias, which must be exported in the syntax of the language version declared by the schema
+		loadSchemaFromTestdata(t, "testdata/dashboard_schema/panels/alias"),
 	})
 	require.NoError(t, err)
 	variable := loadSchemaFromTestdata(t, "testdata/schemas/variables/first")
@@ -121,10 +124,10 @@ func TestGeneratedDashboardSchemaValidatesDashboards(t *testing.T) {
 	require.NoError(t, dashboardDef.Err())
 
 	// each plugin schema is declared once, as a top-level definition referenced by the dashboard schema
-	for _, def := range []string{"#Plugin_Panel_FirstChart", "#Plugin_Panel_PaletteChart", "#Plugin_Panel_DisjunctChart", "#Plugin_Variable_FirstVariable"} {
+	for _, def := range []string{"#Plugin_Panel_FirstChart", "#Plugin_Panel_PaletteChart", "#Plugin_Panel_DisjunctChart", "#Plugin_Panel_AliasChart", "#Plugin_Variable_FirstVariable"} {
 		assert.True(t, schema.LookupPath(cue.MakePath(cue.Def(def))).Exists(), "expected definition %s", def)
 	}
-	for _, kind := range []string{"FirstChart", "PaletteChart", "DisjunctChart", "FirstVariable"} {
+	for _, kind := range []string{"FirstChart", "PaletteChart", "DisjunctChart", "AliasChart", "FirstVariable"} {
 		assert.Equal(t, 1, strings.Count(string(exported), `kind: "`+kind+`"`), "plugin %s should be declared once", kind)
 	}
 
@@ -216,6 +219,17 @@ func TestGeneratedDashboardSchemaValidatesDashboards(t *testing.T) {
 			title: "panel plugin with embedded definitions and an unknown field",
 			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {"layouts": [], "duration": "1h",
 				"panels": {"p": {"kind": "Panel", "spec": {"display": {"name": "p"}, "plugin": {"kind": "DisjunctChart", "spec": {"a": "a", "c": "c", "unknown": true}}}}}}}`,
+			wantErr: true,
+		},
+		{
+			title: "panel plugin with a pattern alias",
+			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {"layouts": [], "duration": "1h",
+				"panels": {"p": {"kind": "Panel", "spec": {"display": {"name": "p"}, "plugin": {"kind": "AliasChart", "spec": {"thresholds": {"warn": {"name": "warn", "value": 1}}}}}}}}}`,
+		},
+		{
+			title: "panel plugin with a value not matching its pattern alias",
+			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {"layouts": [], "duration": "1h",
+				"panels": {"p": {"kind": "Panel", "spec": {"display": {"name": "p"}, "plugin": {"kind": "AliasChart", "spec": {"thresholds": {"warn": {"name": "crit", "value": 1}}}}}}}}}`,
 			wantErr: true,
 		},
 	}

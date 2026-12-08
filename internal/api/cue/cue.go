@@ -20,8 +20,11 @@ import (
 	"cuelang.org/go/cue"
 	"cuelang.org/go/cue/ast"
 	"cuelang.org/go/cue/ast/astutil"
+	"cuelang.org/go/cue/build"
+	"cuelang.org/go/cue/cuecontext"
 	"cuelang.org/go/cue/format"
 	"cuelang.org/go/cue/token"
+	"cuelang.org/go/mod/modfile"
 	"github.com/sirupsen/logrus"
 )
 
@@ -74,6 +77,10 @@ const SchemaLanguageVersion = "v0.17.1"
 // Marshal exports the value as the CUE source of a schema served by Perses.
 // The source declares SchemaLanguageVersion, so that it is evaluated the same way whatever the version of CUE used.
 func Marshal(v cue.Value) ([]byte, error) {
+	v, err := atSchemaLanguageVersion(v)
+	if err != nil {
+		return nil, err
+	}
 	// generate expr
 	node := v.Syntax(
 		cue.InlineImports(true),
@@ -89,6 +96,24 @@ func Marshal(v cue.Value) ([]byte, error) {
 		return nil, fmt.Errorf("could not format CUE value: %w", err)
 	}
 	return append(fmt.Appendf(nil, "@version(%q)\n\n", SchemaLanguageVersion), data...), nil
+}
+
+// atSchemaLanguageVersion returns v as a value of an instance declaring SchemaLanguageVersion.
+// The syntax of a value is exported for the language version of its instance, and for the latest one when it has
+// none, like a value composed from several schemas. The latest version would write the aliases in the postfix form,
+// like `[string]~(Name,_)` instead of `[Name=string]`, which the version declared by Marshal rejects.
+func atSchemaLanguageVersion(v cue.Value) (cue.Value, error) {
+	inst := build.NewContext().NewInstance("", nil)
+	inst.ModuleFile = &modfile.File{Language: &modfile.Language{Version: SchemaLanguageVersion}}
+	if err := inst.AddSyntax(&ast.File{Decls: []ast.Decl{&ast.Field{Label: ast.NewIdent("value"), Value: ast.NewStruct()}}}); err != nil {
+		return cue.Value{}, fmt.Errorf("could not create the schema instance: %w", err)
+	}
+	root := cuecontext.New().BuildInstance(inst)
+	if root.Err() != nil {
+		return cue.Value{}, fmt.Errorf("could not build the schema instance: %w", root.Err())
+	}
+	// the result of Unify has the parent of its receiver, which links it to the instance
+	return root.LookupPath(cue.MakePath(cue.Str("value"))).Unify(v), nil
 }
 
 func postprocessSchemaASTNode(n ast.Node) {
