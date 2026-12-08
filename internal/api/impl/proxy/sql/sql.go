@@ -25,7 +25,6 @@ import (
 	"math"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -536,10 +535,12 @@ func writeJSONResponse(c *echo.Context, rows *sql.Rows, datasourceName, projectN
 	return c.JSON(http.StatusOK, response)
 }
 
-// fileWritePattern matches the OUTFILE and DUMPFILE keywords of SELECT ... INTO OUTFILE / INTO DUMPFILE.
-// Only these keywords are matched, not INTO: MySQL and MariaDB accept separators between INTO and them
-// that are not whitespace, like a "#" comment (not removed by removeSQLComments) or a vertical tab.
-var fileWritePattern = regexp.MustCompile(`\b(OUTFILE|DUMPFILE)\b`)
+// fileWriteKeywords are the keywords of SELECT ... INTO OUTFILE / INTO DUMPFILE. A query containing one of them,
+// anywhere and in any letter case, is rejected. The text around them is deliberately ignored, as MySQL and MariaDB
+// read them in places that would be hard to recognize: after INTO and a "#" comment (not removed by removeSQLComments)
+// or a vertical tab, or right after the version of an executable comment ("/*!50000OUTFILE*/").
+// The database can only execute these clauses if the keyword is in the query, so matching it alone closes them all.
+var fileWriteKeywords = []string{"OUTFILE", "DUMPFILE"}
 
 // readOnlyStatementKeywords are the keywords a query sent to the SQL proxy is allowed to start with.
 var readOnlyStatementKeywords = []string{"SELECT", "WITH", "SHOW", "DESCRIBE", "DESC", "EXPLAIN", "VALUES", "TABLE"}
@@ -584,9 +585,9 @@ func sanitizeAndValidateQuery(query string) (string, bool) {
 	// SELECT ... INTO OUTFILE / INTO DUMPFILE inside a read-only transaction, so the
 	// database itself does not stop it. With the FILE privilege of the datasource's
 	// database user, such a query writes a file on the database host.
-	// The check is text-based: a string literal or an identifier equal to the word
+	// The check is text-based: a string literal or an identifier containing
 	// OUTFILE / DUMPFILE is rejected as well, which is an accepted trade-off.
-	if fileWritePattern.MatchString(upperQuery) {
+	if slices.ContainsFunc(fileWriteKeywords, func(keyword string) bool { return strings.Contains(upperQuery, keyword) }) {
 		return "", false
 	}
 

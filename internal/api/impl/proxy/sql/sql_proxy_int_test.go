@@ -240,9 +240,15 @@ func TestSQLProxy_MariaDB(t *testing.T) {
 
 	t.Run("file-writing queries rejected, whatever separates INTO from OUTFILE", func(t *testing.T) {
 		// The read-only transaction doesn't prevent writing a file: the SQL proxy must reject these queries itself.
-		for _, separator := range []string{" ", "#x\n", "\v"} {
+		for _, format := range []string{
+			"SELECT 1 INTO %s '%s'",
+			"SELECT 1 INTO#x\n%s '%s'",
+			"SELECT 1 INTO\v%s '%s'",
+			// The comment removal rebuilds the executable comment "/*!50000OUTFILE*/".
+			"SELECT 1 INTO //**/*!50000%s*/ '%s'",
+		} {
 			for _, keyword := range []string{"OUTFILE", "DUMPFILE"} {
-				query := fmt.Sprintf("SELECT 1 INTO%s%s '/tmp/%s_%d'", separator, keyword, table, time.Now().UnixNano())
+				query := fmt.Sprintf(format, keyword, fmt.Sprintf("/tmp/%s_%d", table, time.Now().UnixNano()))
 				_, err := serveSQLQuery(t, newMariaDBProxy(nil), query)
 				if assert.Error(t, err, "query: %q", query) {
 					assert.Contains(t, err.Error(), "only read-only queries are allowed", "query: %q", query)
