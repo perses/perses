@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"cuelang.org/go/cue"
 	"cuelang.org/go/cue/build"
@@ -103,7 +104,7 @@ func validatePlugin(plugin plugin.Plugin, schema *build.Instance, pluginType str
 	pluginValue := ctx.CompileBytes(pluginData)
 	finalValue := pluginValue.Unify(ctx.BuildInstance(schema))
 	if validateErr := finalValue.Validate(CueValidationOptions...); validateErr != nil {
-		// retrieve the full error detail to provide better insights to the end user:
+		// the full error detail contains the positions in the schema files, so it is only logged:
 		ex, errOs := os.Executable()
 		if errOs != nil {
 			logrus.WithError(errOs).Error("Error retrieving exec path to build CUE error detail")
@@ -111,7 +112,17 @@ func validatePlugin(plugin plugin.Plugin, schema *build.Instance, pluginType str
 		fullErrStr := errors.Details(validateErr, &errors.Config{Cwd: filepath.Dir(ex)})
 		logrus.Debug(fullErrStr)
 
-		return fmt.Errorf("invalid %s %s: %s", pluginType, pluginName, fullErrStr)
+		return fmt.Errorf("invalid %s %s: %s", pluginType, pluginName, cueErrorMessage(validateErr))
 	}
 	return nil
+}
+
+// cueErrorMessage formats each CUE error as "field.path: message".
+// Unlike errors.Details, it omits the positions in the schema files, which expose the server file system.
+func cueErrorMessage(err error) string {
+	var messages []string
+	for _, cueErr := range errors.Errors(errors.Sanitize(errors.Promote(err, ""))) {
+		messages = append(messages, errors.String(cueErr))
+	}
+	return strings.Join(messages, "\n")
 }

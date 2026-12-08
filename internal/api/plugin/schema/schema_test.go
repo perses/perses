@@ -354,6 +354,8 @@ func TestValidatePanels(t *testing.T) {
 				assert.NoError(t, err)
 			} else {
 				assert.ErrorContains(t, err, test.expectedErrorStr)
+				// the positions in the schema files must not be returned, they expose the server file system
+				assert.NotContains(t, err.Error(), ".cue")
 			}
 		})
 	}
