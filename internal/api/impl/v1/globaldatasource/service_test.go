@@ -14,6 +14,7 @@
 package globaldatasource_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -256,6 +257,34 @@ func TestList_FilterByDiscovery(t *testing.T) {
 			assert.ElementsMatch(t, tt.expectedNames, names)
 		})
 	}
+}
+
+func TestList_DiscoveryNameQueryParam(t *testing.T) {
+	svc := newRealService(t)
+	for _, ds := range []*v1.GlobalDatasource{
+		filterDS("ds-kube-prod", "kube-prod", v1.DiscoveryTypeKubernetes),
+		filterDS("ds-kube-staging", "kube-staging", v1.DiscoveryTypeKubernetes),
+	} {
+		_, err := svc.CreateForDiscovery(ds)
+		require.NoError(t, err)
+	}
+	_, err := svc.Create(nil, newEntity("ds-manual"))
+	require.NoError(t, err)
+	authz, err := authorization.New(nil, nil, nil, nil, nil, config.Config{})
+	require.NoError(t, err)
+	ep := globaldatasourceImpl.NewEndpoint(config.DatasourceConfig{}, svc, authz, false, false)
+
+	req := httptest.NewRequest(http.MethodGet, "/globaldatasources?discovery_name=kube-prod", nil)
+	rec := httptest.NewRecorder()
+	listHandler := ep.(interface {
+		List(*echo.Context) error
+	})
+	require.NoError(t, listHandler.List(echo.New().NewContext(req, rec)))
+
+	var got []v1.GlobalDatasource
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+	require.Len(t, got, 1)
+	assert.Equal(t, "ds-kube-prod", got[0].Metadata.Name)
 }
 
 // TestList_UnknownDiscoveryType verifies that a request with an unrecognised
