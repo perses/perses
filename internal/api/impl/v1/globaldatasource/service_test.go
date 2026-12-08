@@ -159,7 +159,8 @@ func TestUpdate_PreservesSource(t *testing.T) {
 	require.NoError(t, err)
 
 	// Now update via the regular (API) path — Source should be copied from the stored entity.
-	patch := newEntity("ds-prod") // no Source field
+	patch := newEntity("ds-prod")
+	patch.Source = &v1.Source{Discovery: &v1.DiscoverySource{Name: "other", Type: v1.DiscoveryTypeHTTP}}
 	_, err = svc.Update(nil, patch, apiInterface.Parameters{Name: "ds-prod"})
 	require.NoError(t, err)
 
@@ -167,6 +168,7 @@ func TestUpdate_PreservesSource(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, got.Source.GetDiscovery(), "Update must preserve the discovery source stamp")
 	assert.Equal(t, "kube-prod", got.Source.Discovery.Name)
+	assert.Equal(t, v1.DiscoveryTypeKubernetes, got.Source.Discovery.Type)
 }
 
 // filterDS builds a datasource with an optional discovery source for the
