@@ -75,7 +75,7 @@ func LoadSchemaInstance(schemaPath string, pkg string) (*build.Instance, error) 
 	// A schema outside a CUE module would be evaluated with the latest language version, which rejects syntax and
 	// embeddings allowed by the versions the plugins are written for. The version of a module, or the @version
 	// attribute of a file outside a module, takes precedence over this fallback.
-	buildInstances := load.Instances([]string{}, &load.Config{Dir: schemaPath, Package: pkg, LanguageVersion: apiCue.SchemaLanguageVersion})
+	buildInstances := load.Instances([]string{}, &load.Config{Dir: schemaPath, Package: pkg, LanguageVersion: apiCue.LegacyLanguageVersion})
 	// we strongly assume that only 1 buildInstance should be returned, otherwise we skip it
 	// TODO can probably be improved
 	if len(buildInstances) != 1 {

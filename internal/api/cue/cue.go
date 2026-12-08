@@ -69,10 +69,15 @@ func ValueToASTExpr(v cue.Value) (ast.Expr, error) {
 	return expr, nil
 }
 
-// SchemaLanguageVersion is the CUE language version of the schemas served by Perses. The plugin schemas are written for
-// the language versions before v0.18.0: from v0.18.0, the strict embedding would reject the fields declared next to an
-// embedded definition, like `query` in `{#Selector, query: string}`.
-const SchemaLanguageVersion = "v0.17.1"
+// SchemaLanguageVersion is the CUE language version of the schemas served by Perses. The plugin schemas written for an
+// older version are upgraded to it with UpgradeExpr before they are composed.
+const SchemaLanguageVersion = "v0.18.0"
+
+// LegacyLanguageVersion is the language version of the plugin schemas that don't declare one, and of the schemas served
+// by the servers before Perses declared their language version. Without a language version, CUE would evaluate them
+// for its own version: from v0.18.0, the strict embedding rejects the fields declared next to an embedded definition,
+// like `query` in `{#Selector, query: string}`.
+const LegacyLanguageVersion = "v0.17.1"
 
 // Marshal exports the value as the CUE source of a schema served by Perses.
 // The source declares SchemaLanguageVersion, so that it is evaluated the same way whatever the version of CUE used.
@@ -99,9 +104,9 @@ func Marshal(v cue.Value) ([]byte, error) {
 }
 
 // atSchemaLanguageVersion returns v as a value of an instance declaring SchemaLanguageVersion.
-// The syntax of a value is exported for the language version of its instance, and for the latest one when it has
-// none, like a value composed from several schemas. The latest version would write the aliases in the postfix form,
-// like `[string]~(Name,_)` instead of `[Name=string]`, which the version declared by Marshal rejects.
+// The syntax of a value is exported for the language version of its instance, and for the latest one supported by the
+// CUE library when it has none, like a value composed from several schemas. The latest version can be more recent than
+// the version declared by Marshal, and write a syntax that this version rejects.
 func atSchemaLanguageVersion(v cue.Value) (cue.Value, error) {
 	inst := build.NewContext().NewInstance("", nil)
 	inst.ModuleFile = &modfile.File{Language: &modfile.Language{Version: SchemaLanguageVersion}}

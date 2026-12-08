@@ -260,37 +260,44 @@ func TestLoadDashboardSchemaWithoutDashboard(t *testing.T) {
 }
 
 // TestLoadDashboardSchemaLanguageVersion checks that `query`, declared next to the embedded definition #Selector, is
-// accepted in the schemas that don't declare their language version, like the ones served by the older servers.
+// accepted in the schemas that don't declare their language version, like the ones served by the older servers, and in
+// the schemas served from the language version v0.18.0, which open #Selector with `...`.
 func TestLoadDashboardSchemaLanguageVersion(t *testing.T) {
 	const schemaContent = `#Selector: datasource?: string
 #Dashboard: {
 	kind: "Dashboard"
 	metadata: name: string
-	spec: {#Selector, query: string}
+	spec: {#Selector%s, query: string}
 }
 `
+	legacySchema := fmt.Sprintf(schemaContent, "")
 	testSuites := []struct {
 		title         string
-		version       string
+		schema        string
 		expectedError string
 	}{
 		{
-			title: "schema without language version",
+			title:  "schema without language version",
+			schema: legacySchema,
 		},
 		{
-			title:   "schema declaring the language version of the schemas served by Perses",
-			version: `@version("v0.17.1")`,
+			title:  "schema declaring the language version of the schemas served by the older servers",
+			schema: `@version("v0.17.1")` + "\n" + legacySchema,
 		},
 		{
-			title:         "schema declaring a language version with the strict embedding",
-			version:       `@version("v0.18.0")`,
+			title:  "schema declaring the language version of the schemas served by Perses",
+			schema: `@version("v0.18.0")` + "\n" + fmt.Sprintf(schemaContent, "..."),
+		},
+		{
+			title:         "schema declaring a language version with the strict embedding, without opening the embedded definition",
+			schema:        `@version("v0.18.0")` + "\n" + legacySchema,
 			expectedError: "#Dashboard.spec.query: field not allowed",
 		},
 	}
 	for _, test := range testSuites {
 		t.Run(test.title, func(t *testing.T) {
 			dir := t.TempDir()
-			path := writeFile(t, dir, "schema.cue", test.version+"\n"+schemaContent)
+			path := writeFile(t, dir, "schema.cue", test.schema)
 			sch, err := loadDashboardSchema(path)
 			if len(test.expectedError) > 0 {
 				require.Error(t, err)

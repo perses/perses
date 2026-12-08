@@ -15,6 +15,8 @@ package schema
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -102,8 +104,10 @@ func TestGeneratedDashboardSchemaValidatesDashboards(t *testing.T) {
 		// its spec embeds definitions next to a field, which the strict embedding of the language v0.18.0 rejects.
 		// It has no CUE module, so it is loaded with the fallback language version.
 		loadSchemaFromTestdata(t, "testdata/schemas/panels/disjunct"),
-		// its spec has an alias, which must be exported in the syntax of the language version declared by the schema
+		// its spec has an alias in the prefix form, which the language v0.18.0 rejects. It has no CUE module either.
 		loadSchemaFromTestdata(t, "testdata/dashboard_schema/panels/alias"),
+		// its module declares the language v0.18.0, so its syntax must be kept, and composed with the older schemas
+		loadSchemaFromTestdata(t, writeOpenChartPlugin(t)),
 	})
 	require.NoError(t, err)
 	variable := loadSchemaFromTestdata(t, "testdata/schemas/variables/first")
@@ -124,10 +128,10 @@ func TestGeneratedDashboardSchemaValidatesDashboards(t *testing.T) {
 	require.NoError(t, dashboardDef.Err())
 
 	// each plugin schema is declared once, as a top-level definition referenced by the dashboard schema
-	for _, def := range []string{"#Plugin_Panel_FirstChart", "#Plugin_Panel_PaletteChart", "#Plugin_Panel_DisjunctChart", "#Plugin_Panel_AliasChart", "#Plugin_Variable_FirstVariable"} {
+	for _, def := range []string{"#Plugin_Panel_FirstChart", "#Plugin_Panel_PaletteChart", "#Plugin_Panel_DisjunctChart", "#Plugin_Panel_AliasChart", "#Plugin_Panel_OpenChart", "#Plugin_Variable_FirstVariable"} {
 		assert.True(t, schema.LookupPath(cue.MakePath(cue.Def(def))).Exists(), "expected definition %s", def)
 	}
-	for _, kind := range []string{"FirstChart", "PaletteChart", "DisjunctChart", "AliasChart", "FirstVariable"} {
+	for _, kind := range []string{"FirstChart", "PaletteChart", "DisjunctChart", "AliasChart", "OpenChart", "FirstVariable"} {
 		assert.Equal(t, 1, strings.Count(string(exported), `kind: "`+kind+`"`), "plugin %s should be declared once", kind)
 	}
 
@@ -227,6 +231,23 @@ func TestGeneratedDashboardSchemaValidatesDashboards(t *testing.T) {
 				"panels": {"p": {"kind": "Panel", "spec": {"display": {"name": "p"}, "plugin": {"kind": "AliasChart", "spec": {"thresholds": {"warn": {"name": "warn", "value": 1}}}}}}}}}`,
 		},
 		{
+			title: "panel plugin of the language v0.18.0 with a field next to an opened definition",
+			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {"layouts": [], "duration": "1h",
+				"panels": {"p": {"kind": "Panel", "spec": {"display": {"name": "p"}, "plugin": {"kind": "OpenChart", "spec": {"a": "a", "c": "c", "thresholds": {"warn": {"name": "warn", "value": 1}}}}}}}}}`,
+		},
+		{
+			title: "panel plugin of the language v0.18.0 with an unknown field",
+			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {"layouts": [], "duration": "1h",
+				"panels": {"p": {"kind": "Panel", "spec": {"display": {"name": "p"}, "plugin": {"kind": "OpenChart", "spec": {"a": "a", "c": "c", "unknown": true}}}}}}}`,
+			wantErr: true,
+		},
+		{
+			title: "panel plugin of the language v0.18.0 with a value not matching its pattern alias",
+			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {"layouts": [], "duration": "1h",
+				"panels": {"p": {"kind": "Panel", "spec": {"display": {"name": "p"}, "plugin": {"kind": "OpenChart", "spec": {"a": "a", "c": "c", "thresholds": {"warn": {"name": "crit", "value": 1}}}}}}}}}`,
+			wantErr: true,
+		},
+		{
 			title: "panel plugin with a value not matching its pattern alias",
 			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {"layouts": [], "duration": "1h",
 				"panels": {"p": {"kind": "Panel", "spec": {"display": {"name": "p"}, "plugin": {"kind": "AliasChart", "spec": {"thresholds": {"warn": {"name": "crit", "value": 1}}}}}}}}}`,
@@ -245,4 +266,37 @@ func TestGeneratedDashboardSchemaValidatesDashboards(t *testing.T) {
 			}
 		})
 	}
+}
+
+// writeOpenChartPlugin writes the schema of a plugin whose CUE module declares the language version v0.18.0, and
+// returns its directory. It is written by the test because the CUE CLI used to check the format of the CUE files
+// doesn't support this version yet.
+func writeOpenChartPlugin(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	files := map[string]string{
+		"cue.mod/module.cue": "module: \"github.com/perses/perses/testdata/open@v0\"\nlanguage: version: \"v0.18.0\"\n",
+		// written like `cue mod upgrade` migrates a plugin: the definition is opened with `...` to declare fields next
+		// to it, __closeAll keeps the struct closed like the embedding did before, and the alias is in the postfix form.
+		"panel.cue": `package model
+
+kind: "OpenChart"
+spec: close(__closeAll({
+	#base...
+	c: string
+	thresholds?: [string]~(Name,_): {
+		name:  Name
+		value: number
+	}
+}))
+
+#base: a: string
+`,
+	}
+	for name, content := range files {
+		path := filepath.Join(dir, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750))
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+	}
+	return dir
 }

@@ -42,8 +42,8 @@ func loadDashboardSchema(path string) (*dashboardSchema, error) {
 	}
 	ctx := cuecontext.New()
 	// The schemas served by the older servers don't declare their language version: they have the semantics of
-	// apiCue.SchemaLanguageVersion, not of the version of CUE used by percli.
-	f, err := parser.ParseFile(path, data, parser.Version(apiCue.SchemaLanguageVersion))
+	// apiCue.LegacyLanguageVersion, not of the version of CUE used by percli. A @version attribute overrides it.
+	f, err := parser.ParseFile(path, data, parser.Version(apiCue.LegacyLanguageVersion))
 	if err != nil {
 		return nil, fmt.Errorf("unable to load the schema %q: %w", path, err)
 	}
