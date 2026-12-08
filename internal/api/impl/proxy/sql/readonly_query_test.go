@@ -365,11 +365,31 @@ func TestSanitizeAndValidateQuery(t *testing.T) {
 			expectedValid: false,
 			expectClean:   false,
 		},
+		// Removing the empty comment rebuilds an executable comment: the database reads "/*!50000OUTFILE*/" as OUTFILE,
+		// although a digit precedes it.
 		{
-			name:          "identifier only containing outfile remains allowed",
+			name:          "INTO OUTFILE in an executable comment rebuilt by the comment removal",
+			query:         "SELECT 1 INTO //**/*!50000OUTFILE*/ '/tmp/pwned'",
+			expectedValid: false,
+			expectClean:   false,
+		},
+		{
+			name:          "INTO DUMPFILE in an executable comment rebuilt by the comment removal",
+			query:         "SELECT 'a' INTO //**/*!50000DUMPFILE*/ '/tmp/pwned'",
+			expectedValid: false,
+			expectClean:   false,
+		},
+		{
+			name:          "INTO OUTFILE in a MariaDB executable comment rebuilt by the comment removal",
+			query:         "SELECT 1 INTO //**/*M!100000OUTFILE*/ '/tmp/pwned'",
+			expectedValid: false,
+			expectClean:   false,
+		},
+		{
+			name:          "identifier containing outfile is rejected too (accepted trade-off)",
 			query:         "SELECT outfile_path FROM exports",
-			expectedValid: true,
-			expectClean:   true,
+			expectedValid: false,
+			expectClean:   false,
 		},
 		{
 			name:          "SELECT INTO a user variable remains allowed",

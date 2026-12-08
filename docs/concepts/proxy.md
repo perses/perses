@@ -146,8 +146,8 @@ The SQL proxy only executes read-only queries:
 
 - The query must start with one of the following keywords: `SELECT`, `WITH`, `SHOW`, `DESCRIBE`, `DESC`, `EXPLAIN`, `VALUES`, `TABLE`.
   Any other query is rejected.
-- The query must not contain the word `OUTFILE` or `DUMPFILE`, used by `SELECT ... INTO OUTFILE` / `INTO DUMPFILE` to write a file on the database server
-  (MySQL / MariaDB, with the `FILE` privilege). A string or an identifier equal to one of these words is rejected as well.
+- The query must not contain `OUTFILE` or `DUMPFILE` (in any letter case), used by `SELECT ... INTO OUTFILE` / `INTO DUMPFILE` to write a file on the database server
+  (MySQL / MariaDB, with the `FILE` privilege). A string or an identifier containing one of these words is rejected as well.
 - The query is executed in a read-only transaction, so the database rejects any statement modifying the data or the schema of the database,
   even when the query starts with one of the keywords above (e.g. `WITH d AS (DELETE FROM ...) SELECT ...`).
   The database must support read-only transactions (`START TRANSACTION READ ONLY` for MySQL / MariaDB, `BEGIN READ ONLY` for PostgreSQL).
