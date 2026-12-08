@@ -30,8 +30,10 @@ type Query struct {
 	// Project is the exact name of the project.
 	// The value can come from the path of the URL or from the query parameter
 	Project string `param:"project" query:"project"`
-	// Projects, when not empty, restricts the list to these projects, in addition to Project. It can't be set by the
-	// HTTP request: the API sets it to list the resources of all the projects a user has access to at once.
+	// Projects, when not nil, restricts the list to these projects, in addition to Project: an empty list matches no
+	// resource. It's set with RestrictToProjects, by the API, to list the resources of all the projects a user has
+	// access to at once. The HTTP request can't set it: it has no query or param tag, JSON ignores it, and the API
+	// refuses the XML bodies.
 	Projects     []string `json:"-"`
 	MetadataOnly bool     `query:"metadata_only"`
 }
@@ -56,8 +58,8 @@ func (q *Query) SetProjectQueryParam(project string) {
 	q.Project = project
 }
 
-func (q *Query) SetProjectsQueryParam(projects []string) {
-	q.Projects = projects
+func (q *Query) RestrictToProjects(projects []string) {
+	q.Projects = databaseModel.RestrictedProjects(projects)
 }
 
 type DAO interface {

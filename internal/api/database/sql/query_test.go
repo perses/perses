@@ -16,7 +16,24 @@ package databasesql
 import (
 	"testing"
 
+	databaseModel "github.com/perses/perses/internal/api/database/model"
+	"github.com/perses/perses/internal/api/interface/v1/dashboard"
+	"github.com/perses/perses/internal/api/interface/v1/datasource"
+	"github.com/perses/perses/internal/api/interface/v1/ephemeraldashboard"
+	"github.com/perses/perses/internal/api/interface/v1/folder"
+	"github.com/perses/perses/internal/api/interface/v1/globaldatasource"
+	"github.com/perses/perses/internal/api/interface/v1/globalrole"
+	"github.com/perses/perses/internal/api/interface/v1/globalrolebinding"
+	"github.com/perses/perses/internal/api/interface/v1/globalsecret"
+	"github.com/perses/perses/internal/api/interface/v1/globalvariable"
+	"github.com/perses/perses/internal/api/interface/v1/project"
+	"github.com/perses/perses/internal/api/interface/v1/role"
+	"github.com/perses/perses/internal/api/interface/v1/rolebinding"
+	"github.com/perses/perses/internal/api/interface/v1/secret"
+	"github.com/perses/perses/internal/api/interface/v1/user"
+	"github.com/perses/perses/internal/api/interface/v1/variable"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestGenerateProjectResourceSelectQuery(t *testing.T) {
@@ -152,6 +169,93 @@ func TestGenerateProjectResourceDeleteQuery(t *testing.T) {
 			sqlQuery, args := d.generateDeleteQuery("perses.dashboard", test.project, test.projects, test.name)
 			assert.Equal(t, test.sqlQuery, sqlQuery)
 			assert.Equal(t, test.sqlArgs, args)
+		})
+	}
+}
+
+// queryOfEveryKind returns a query of every kind, with the table it reads, and whether the resource is global.
+func queryOfEveryKind() []struct {
+	name     string
+	query    databaseModel.Query
+	table    string
+	isGlobal bool
+} {
+	return []struct {
+		name     string
+		query    databaseModel.Query
+		table    string
+		isGlobal bool
+	}{
+		{name: "dashboard", query: &dashboard.Query{}, table: tableDashboard},
+		{name: "datasource", query: &datasource.Query{}, table: tableDatasource},
+		{name: "ephemeral dashboard", query: &ephemeraldashboard.Query{}, table: tableEphemeralDashboard},
+		{name: "folder", query: &folder.Query{}, table: tableFolder},
+		{name: "role", query: &role.Query{}, table: tableRole},
+		{name: "role binding", query: &rolebinding.Query{}, table: tableRoleBinding},
+		{name: "secret", query: &secret.Query{}, table: tableSecret},
+		{name: "variable", query: &variable.Query{}, table: tableVariable},
+		{name: "global datasource", query: &globaldatasource.Query{}, table: tableGlobalDatasource, isGlobal: true},
+		{name: "global role", query: &globalrole.Query{}, table: tableGlobalRole, isGlobal: true},
+		{name: "global role binding", query: &globalrolebinding.Query{}, table: tableGlobalRoleBinding, isGlobal: true},
+		{name: "global secret", query: &globalsecret.Query{}, table: tableGlobalSecret, isGlobal: true},
+		{name: "global variable", query: &globalvariable.Query{}, table: tableGlobalVariable, isGlobal: true},
+		{name: "project", query: &project.Query{}, table: tableProject, isGlobal: true},
+		{name: "user", query: &user.Query{}, table: tableUser, isGlobal: true},
+	}
+}
+
+// TestBuildQueryRestrictedToProjects checks, for every kind, that the select and the delete queries are restricted to
+// the projects of RestrictToProjects, which the queries of the global resources ignore.
+func TestBuildQueryRestrictedToProjects(t *testing.T) {
+	for _, test := range queryOfEveryKind() {
+		t.Run(test.name, func(t *testing.T) {
+			d := &DAO{SchemaName: "perses"}
+			test.query.RestrictToProjects([]string{"Foo", "bar"})
+			builders := []struct {
+				name      string
+				build     func(databaseModel.Query) (string, []any, error)
+				statement string
+			}{
+				{name: "select", build: d.buildQuery, statement: "SELECT doc FROM perses." + test.table},
+				{name: "delete", build: d.buildDeleteQuery, statement: "DELETE FROM perses." + test.table},
+			}
+			for _, builder := range builders {
+				t.Run(builder.name, func(t *testing.T) {
+					sqlQuery, args, err := builder.build(test.query)
+					require.NoError(t, err)
+					if test.isGlobal {
+						assert.Equal(t, builder.statement, sqlQuery)
+						assert.Empty(t, args)
+						return
+					}
+					assert.Equal(t, builder.statement+" WHERE project IN (?, ?)", sqlQuery)
+					assert.Equal(t, []any{"foo", "bar"}, args)
+				})
+			}
+		})
+	}
+}
+
+// TestBuildQueryRestrictedToNoProject checks, for every kind of project resource, that the select and the delete
+// queries restricted to an empty list of projects match no resource, instead of the resources of every project.
+func TestBuildQueryRestrictedToNoProject(t *testing.T) {
+	for _, test := range queryOfEveryKind() {
+		if test.isGlobal {
+			continue
+		}
+		t.Run(test.name, func(t *testing.T) {
+			d := &DAO{SchemaName: "perses"}
+			test.query.RestrictToProjects(nil)
+
+			sqlQuery, args, err := d.buildQuery(test.query)
+			require.NoError(t, err)
+			assert.Equal(t, "SELECT doc FROM perses."+test.table+" WHERE 0 = 1", sqlQuery)
+			assert.Empty(t, args)
+
+			sqlQuery, args, err = d.buildDeleteQuery(test.query)
+			require.NoError(t, err)
+			assert.Equal(t, "DELETE FROM perses."+test.table+" WHERE 0 = 1", sqlQuery)
+			assert.Empty(t, args)
 		})
 	}
 }

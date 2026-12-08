@@ -49,7 +49,7 @@ func (q *Query) GetProjectQueryParam() string {
 func (q *Query) SetProjectQueryParam(_ string) {
 }
 
-func (q *Query) SetProjectsQueryParam(_ []string) {
+func (q *Query) RestrictToProjects(_ []string) {
 }
 
 type DAO interface {

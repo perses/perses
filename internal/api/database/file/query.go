@@ -54,15 +54,15 @@ func isFolderExist(folder string) (bool, error) {
 }
 
 // generateProjectResourceQuery returns the folders of the project resources of the given kind, restricted to the
-// given project if not empty, and to the given list of projects if not empty.
+// given project if not empty, and to the given list of projects if not nil (an empty list matches no folder).
 func (d *DAO) generateProjectResourceQuery(kind v1.Kind, project string, projects []string) ([]string, error) {
 	if len(project) > 0 {
-		if len(projects) > 0 && !d.containsProject(projects, project) {
+		if projects != nil && !d.containsProject(projects, project) {
 			return nil, nil
 		}
 		projects = []string{project}
 	}
-	if len(projects) == 0 {
+	if projects == nil {
 		// It's used when we query a list of object. It can happen that the project is empty.
 		return []string{filepath.Join(d.Folder, v1.PluralKindMap[kind])}, nil
 	}
@@ -148,5 +148,7 @@ func (d *DAO) buildQuery(query databaseModel.Query) (pathFolders []string, prefi
 		}
 		prefix = strings.ToLower(prefix)
 	}
-	return pathFolders, prefix, nil
+	// A project listed several times (possibly with a different case) must be read once.
+	slices.Sort(pathFolders)
+	return slices.Compact(pathFolders), prefix, nil
 }

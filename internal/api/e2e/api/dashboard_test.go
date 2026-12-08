@@ -267,17 +267,21 @@ func TestAuthListDashboardAcrossAuthorizedProjects(t *testing.T) {
 			t.Fatalf("failed to refresh permissions: %v", err)
 		}
 
-		dashboards := expect.GET(fmt.Sprintf("%s/%s", utils.APIV1Prefix, utils.PathDashboard)).
-			WithHeader(authHeaderKey, authHeaderValue).
-			Expect().
-			Status(http.StatusOK).
-			JSON().
-			Array()
-		var projects []string
-		for _, dashboard := range dashboards.Iter() {
-			projects = append(projects, dashboard.Path("$.metadata.project").String().Raw())
+		// The complete list and the metadata list are read differently from the database.
+		for _, metadataOnly := range []bool{false, true} {
+			dashboards := expect.GET(fmt.Sprintf("%s/%s", utils.APIV1Prefix, utils.PathDashboard)).
+				WithHeader(authHeaderKey, authHeaderValue).
+				WithQuery("metadata_only", metadataOnly).
+				Expect().
+				Status(http.StatusOK).
+				JSON().
+				Array()
+			var projects []string
+			for _, dashboard := range dashboards.Iter() {
+				projects = append(projects, dashboard.Path("$.metadata.project").String().Raw())
+			}
+			assert.ElementsMatchf(t, []string{"granted", "opened"}, projects, "metadata_only=%t", metadataOnly)
 		}
-		assert.ElementsMatch(t, []string{"granted", "opened"}, projects)
 
 		e2eframework.ClearAllKeys(t, manager.Persistence().GetPersesDAO(), usrEntity)
 		return entities

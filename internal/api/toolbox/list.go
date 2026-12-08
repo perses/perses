@@ -118,23 +118,26 @@ func (t *toolbox[T, K, V]) listWhenPermissionIsActivated(ctx *echo.Context, para
 		return nil, err
 	}
 	if len(projects) <= maxProjectsPerListQuery {
-		projectsQuery.SetProjectsQueryParam(projects)
+		projectsQuery.RestrictToProjects(projects)
 		return t.metadataOrFullList(projectsQuery)
 	}
 	result := make([]any, 0)
 	for chunk := range slices.Chunk(projects, maxProjectsPerListQuery) {
-		projectsQuery.SetProjectsQueryParam(chunk)
+		projectsQuery.RestrictToProjects(chunk)
 		list, listErr := t.metadataOrFullList(projectsQuery)
 		if listErr != nil {
 			return nil, listErr
 		}
-		result = t.appendList(result, list)
+		result, err = t.appendList(result, list)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return result, nil
 }
 
 // appendList appends the resources of a list returned by metadataOrFullList to the result.
-func (t *toolbox[T, K, V]) appendList(result []any, list any) []any {
+func (t *toolbox[T, K, V]) appendList(result []any, list any) ([]any, error) {
 	switch typedList := list.(type) {
 	case []api.Entity:
 		for _, entity := range typedList {
@@ -148,8 +151,11 @@ func (t *toolbox[T, K, V]) appendList(result []any, list any) []any {
 		for _, entity := range typedList {
 			result = append(result, entity)
 		}
+	default:
+		// Dropping a list silently would return an incomplete result.
+		return nil, fmt.Errorf("unable to combine a list of type %T", list)
 	}
-	return result
+	return result, nil
 }
 
 func (t *toolbox[T, K, V]) listProjectWhenPermissionIsActivated(projects []string, query V) (any, error) {

@@ -129,7 +129,8 @@ func (d *DAO) generateSelectQuery(tableName string, project string, projects []s
 	if len(p) > 0 {
 		queryBuilder.Where(queryBuilder.Equal(colProject, p))
 	}
-	if len(projects) > 0 {
+	// A nil list doesn't restrict the query, while an empty list matches nothing ("0 = 1").
+	if projects != nil {
 		queryBuilder.Where(queryBuilder.In(colProject, d.projectValues(projects)...))
 	}
 	return queryBuilder.Build()
@@ -191,7 +192,8 @@ func (d *DAO) generateDeleteQuery(tableName string, project string, projects []s
 	if len(p) > 0 {
 		queryBuilder.Where(queryBuilder.Equal(colProject, p))
 	}
-	if len(projects) > 0 {
+	// A nil list doesn't restrict the query, while an empty list matches nothing ("0 = 1").
+	if projects != nil {
 		queryBuilder.Where(queryBuilder.In(colProject, d.projectValues(projects)...))
 	}
 	return queryBuilder.Build()
