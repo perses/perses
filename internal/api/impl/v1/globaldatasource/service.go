@@ -105,10 +105,10 @@ func (s *service) UpdateForDiscovery(entity *v1.GlobalDatasource, parameters api
 	return s.update(entity, parameters, true)
 }
 
-// update persists entity after merging the stored metadata. When keepSource is
-// false (API/UI/DaC path) the server-managed Source is preserved from the stored
-// entity; when true (discovery path) the caller's Source is kept as-is.
-func (s *service) update(entity *v1.GlobalDatasource, parameters apiInterface.Parameters, keepSource bool) (*v1.GlobalDatasource, error) {
+// update persists entity after merging the stored metadata. When fromDiscovery
+// is false (API/UI/DaC path) the server-managed Source is preserved from the
+// stored entity; when true (discovery path) the caller's Source is kept as-is.
+func (s *service) update(entity *v1.GlobalDatasource, parameters apiInterface.Parameters, fromDiscovery bool) (*v1.GlobalDatasource, error) {
 	if err := s.validate(entity); err != nil {
 		return nil, apiInterface.HandleBadRequestError(err.Error())
 	}
@@ -122,7 +122,7 @@ func (s *service) update(entity *v1.GlobalDatasource, parameters apiInterface.Pa
 		return nil, err
 	}
 	entity.Metadata.Update(oldEntity.Metadata)
-	if !keepSource {
+	if !fromDiscovery {
 		entity.Source = oldEntity.Source
 	}
 	if updateErr := s.dao.Update(entity); updateErr != nil {
