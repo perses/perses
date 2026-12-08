@@ -16,6 +16,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -336,4 +337,40 @@ func TestApply_RealService_SwitchDiscoveryType(t *testing.T) {
 	require.NotNil(t, got.Source.GetDiscovery())
 	assert.Equal(t, "sd", got.Source.Discovery.Name)
 	assert.Equal(t, v1.DiscoveryTypeHTTP, got.Source.Discovery.Type, "re-apply must update the stored discovery type via UpdateForDiscovery")
+}
+
+// failingCreateService fails CreateForDiscovery for a single datasource.
+type failingCreateService struct {
+	*fakeGlobalDatasourceService
+	name string
+	err  error
+}
+
+func (f *failingCreateService) CreateForDiscovery(entity *v1.GlobalDatasource) (*v1.GlobalDatasource, error) {
+	if entity.Metadata.Name == f.name {
+		return nil, f.err
+	}
+	return f.fakeGlobalDatasourceService.CreateForDiscovery(entity)
+}
+
+func TestApply_ReturnsErrorsAndContinues(t *testing.T) {
+	errDB := errors.New("database unavailable")
+	fake := &failingCreateService{fakeGlobalDatasourceService: newFakeService(), name: "ds-bad", err: errDB}
+	svc := New(false, fake, v1.DiscoverySource{Name: "kube-prod", Type: v1.DiscoveryTypeKubernetes})
+
+	err := svc.Apply(context.Background(), []*v1.GlobalDatasource{makeEntity("ds-bad"), makeEntity("ds-good")})
+
+	require.ErrorIs(t, err, errDB)
+	assert.ErrorContains(t, err, `"ds-bad"`)
+	assert.Contains(t, fake.store, "ds-good", "an error must not stop the other datasources")
+}
+
+func TestApply_StopsWhenContextIsCanceled(t *testing.T) {
+	fake := newFakeService()
+	svc := New(false, fake, v1.DiscoverySource{Name: "kube-prod", Type: v1.DiscoveryTypeKubernetes})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	require.ErrorIs(t, svc.Apply(ctx, []*v1.GlobalDatasource{makeEntity("ds-a1")}), context.Canceled)
+	assert.Empty(t, fake.store)
 }
