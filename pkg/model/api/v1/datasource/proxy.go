@@ -126,11 +126,12 @@ func (c *configFinder) findInMap(v reflect.Value) {
 }
 
 func (c *configFinder) unmarshalConfig(spec reflect.Value) {
-	if !spec.IsValid() {
+	// A missing or null spec leaves no config to return, while the callers expect one when the proxy kind is found.
+	spec = getNextElem(spec)
+	if !spec.IsValid() || (spec.Kind() == reflect.Pointer && spec.IsNil()) {
+		c.err = fmt.Errorf("the spec of the proxy %q is missing", c.foundKind)
 		return
 	}
-
-	spec = getNextElem(spec)
 	var data []byte
 	data, c.err = json.Marshal(spec.Interface())
 	if c.err != nil {
@@ -155,10 +156,7 @@ func getKindFromStruct(v reflect.Value) (string, bool) {
 		return strings.ToLower(name) == ProxyKindField
 	})
 	if field.IsValid() && field.CanInterface() && field.Kind() == reflect.String {
-		kindValue := strings.ToLower(field.String())
-		if kindValue == http.ProxyKindName || kindValue == sql.ProxyKindName {
-			return kindValue, true
-		}
+		return matchProxyKind(field.String())
 	}
 	return "", false
 }
@@ -170,14 +168,25 @@ func getKindFromMap(v reflect.Value) (string, bool) {
 			value := v.MapIndex(key)
 			value = getNextElem(value)
 			if value.Kind() == reflect.String {
-				kindValue := strings.ToLower(value.String())
-				if kindValue == http.ProxyKindName || kindValue == sql.ProxyKindName {
-					return kindValue, true
+				if kind, ok := matchProxyKind(value.String()); ok {
+					return kind, true
 				}
 			}
 		}
 	}
 	return "", false
+}
+
+// matchProxyKind returns the name of the proxy kind matching the given kind, ignoring the case.
+func matchProxyKind(kind string) (string, bool) {
+	switch {
+	case strings.EqualFold(kind, http.ProxyKindName):
+		return http.ProxyKindName, true
+	case strings.EqualFold(kind, sql.ProxyKindName):
+		return sql.ProxyKindName, true
+	default:
+		return "", false
+	}
 }
 
 // getConfigSpecInStruct extracts the 'spec' field from a struct.

@@ -11,11 +11,24 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { getDataGridInitialStateSortByDisplayName, getDataGridInitialStateSortByName } from './datagrid';
+package http
 
-describe('data grid defaults', () => {
-  it('uses the configured page size in initial state', () => {
-    expect(getDataGridInitialStateSortByName(25).pagination?.paginationModel?.pageSize).toBe(25);
-    expect(getDataGridInitialStateSortByDisplayName(50).pagination?.paginationModel?.pageSize).toBe(50);
-  });
-});
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestNew(t *testing.T) {
+	t.Parallel()
+
+	b, err := New("http://localhost:9090")
+	require.NoError(t, err)
+
+	// The schema of the datasources only accepts the kind "HTTPProxy".
+	raw, err := json.Marshal(b)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"kind":"HTTPProxy","spec":{"url":"http://localhost:9090"}}`, string(raw))
+}
