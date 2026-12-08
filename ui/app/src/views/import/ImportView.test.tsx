@@ -33,12 +33,26 @@ vi.mock('use-query-params', () => ({
 }));
 
 vi.mock('./GrafanaFlow', () => ({
-  default: ({ dashboard }: { dashboard: { title?: string } }): ReactElement => <p>Grafana flow: {dashboard.title}</p>,
+  default: ({ dashboard, disabled }: { dashboard: { title?: string }; disabled: boolean }): ReactElement => (
+    <p>
+      Grafana flow: {dashboard.title}
+      {disabled && ' (disabled)'}
+    </p>
+  ),
 }));
 
 vi.mock('./PersesFlow', () => ({
-  default: ({ dashboard }: { dashboard: { metadata: { name: string } } }): ReactElement => (
-    <p>Perses flow: {dashboard.metadata.name}</p>
+  default: ({
+    dashboard,
+    disabled,
+  }: {
+    dashboard: { metadata: { name: string } };
+    disabled: boolean;
+  }): ReactElement => (
+    <p>
+      Perses flow: {dashboard.metadata.name}
+      {disabled && ' (disabled)'}
+    </p>
   ),
 }));
 
@@ -57,13 +71,17 @@ function getEditor(): HTMLTextAreaElement {
 
 describe('ImportView', () => {
   it('shows the uploaded file in the editor and the matching flow', async () => {
+    // jsdom always reads an empty value for a file input, so the reset is checked through the setter.
+    // Spied before the render, as React keeps the setter it finds when the input is mounted.
+    const setInputValue = vi.spyOn(HTMLInputElement.prototype, 'value', 'set');
     render(<ImportView />);
 
     userEvent.upload(getFileInput(), textFile('kind: Dashboard\nmetadata:\n  name: uploaded\n', 'dashboard.yaml'));
 
     expect(await screen.findByText('Perses flow: uploaded')).toBeTruthy();
     expect(getEditor().value).toBe('kind: Dashboard\nmetadata:\n  name: uploaded\n');
-    expect(getFileInput().value).toBe('');
+    expect(setInputValue).toHaveBeenCalledWith('');
+    setInputValue.mockRestore();
   });
 
   it('replaces the edited definition when a file is uploaded again', async () => {
@@ -80,6 +98,22 @@ describe('ImportView', () => {
     fireEvent.change(getFileInput(), { target: { files: [file] } });
     expect(await screen.findByText('Grafana flow: uploaded')).toBeTruthy();
     expect(getEditor().value).toBe('{"title": "uploaded"}');
+  });
+
+  it.each([
+    { flow: 'Grafana', definition: (title: string): string => `title: ${title}\n` },
+    { flow: 'Perses', definition: (name: string): string => `kind: Dashboard\nmetadata:\n  name: ${name}\n` },
+  ])('disables the $flow flow until the edited definition is parsed', async ({ flow, definition }) => {
+    render(<ImportView />);
+
+    fireEvent.change(getEditor(), { target: { value: definition('first') } });
+    expect(await screen.findByText(`${flow} flow: first`)).toBeTruthy();
+
+    // The flow still has the previous dashboard, so it must not act on it.
+    fireEvent.change(getEditor(), { target: { value: definition('second') } });
+    expect(screen.getByText(`${flow} flow: first (disabled)`)).toBeTruthy();
+
+    expect(await screen.findByText(`${flow} flow: second`)).toBeTruthy();
   });
 
   it('tells why the definition cannot be imported', async () => {

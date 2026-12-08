@@ -54,6 +54,11 @@ describe('parseDashboard', () => {
     },
     { title: 'unwraps a YAML list with a single dashboard', definition: `- ${PERSES_YAML.replaceAll('\n', '\n  ')}` },
     { title: 'unwraps a JSON list with a single dashboard', definition: JSON.stringify([PERSES_DASHBOARD]) },
+    {
+      title: 'accepts the kind in any case, like the API and percli',
+      definition: PERSES_YAML.replace('kind: Dashboard', 'kind: dashboard'),
+      expected: { ...PERSES_DASHBOARD, kind: 'dashboard' },
+    },
     { title: 'ignores empty YAML documents', definition: `---\n${PERSES_YAML}---\n# end\n` },
   ])('$title', ({ definition, expected = PERSES_DASHBOARD }) => {
     expect(parseDashboard(definition)).toEqual({ kind: 'perses', data: expected });
@@ -83,10 +88,12 @@ describe('parseDashboard', () => {
     { title: 'an empty list', definition: '[]', message: /list of 0 items/ },
     { title: 'several YAML documents', definition: `${PERSES_YAML}---\n${PERSES_YAML}`, message: /2 YAML documents/ },
     {
-      title: 'an operator resource',
+      title: 'an operator resource, telling how to convert it',
       definition: 'apiVersion: perses.dev/v1alpha2\nkind: PersesDashboard\nmetadata:\n  name: test\nspec: {}\n',
-      message: /PersesDashboard resources of the Perses operator are not supported/,
+      message:
+        /PersesDashboard resources of the Perses operator are not supported.*spec \(v1alpha1\) or spec\.config \(v1alpha2\)/,
     },
+    { title: 'a kind that is not a string', definition: 'kind: 5\nmetadata: {}\n', message: /kind 5/ },
     { title: 'another kind of resource', definition: 'kind: Datasource\nmetadata: {}\n', message: /kind "Datasource"/ },
     { title: 'a dashboard without metadata', definition: 'kind: Dashboard\nspec: {}\n', message: /no metadata/ },
   ])('reports $title as invalid', ({ definition, message }) => {

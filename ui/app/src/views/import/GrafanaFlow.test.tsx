@@ -72,6 +72,10 @@ vi.mock('../../model/project-client', () => ({
 
 const grafanaDashboard = { title: 'My Dashboard', panels: [] };
 
+function withInputs(name: string, value: unknown = `${name}-default`): Record<string, unknown> {
+  return { ...grafanaDashboard, __inputs: [{ name, value }] };
+}
+
 function getProjectInput(): HTMLInputElement {
   return screen.getByRole<HTMLInputElement>('combobox', { name: /Project name/ });
 }
@@ -164,18 +168,42 @@ describe('GrafanaFlow', () => {
     expect(getImportButton()).toBeTruthy();
   });
 
-  it('hides the migration output once the default datasource option changes', () => {
+  it('only shows the migration output while the default datasource option is the migrated one', () => {
     renderMigrated(<GrafanaFlow dashboard={grafanaDashboard} defaultProject="target" />);
+    const checkbox = screen.getByRole('checkbox', { name: 'Use default datasource in Perses' });
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Use default datasource in Perses' }));
+    fireEvent.click(checkbox);
     expect(screen.queryByRole('button', { name: 'Import' })).toBeNull();
+
+    fireEvent.click(checkbox);
+    expect(getImportButton()).toBeTruthy();
+  });
+
+  it('only shows the migration output while the inputs are the migrated ones', () => {
+    renderMigrated(<GrafanaFlow dashboard={withInputs('first')} defaultProject="target" />);
+    const input = screen.getByLabelText('first');
+
+    // Leaving the field without editing it.
+    fireEvent.blur(input);
+    expect(getImportButton()).toBeTruthy();
+
+    fireEvent.blur(input, { target: { value: 'typed' } });
+    expect(screen.queryByRole('button', { name: 'Import' })).toBeNull();
+
+    fireEvent.blur(input, { target: { value: 'first-default' } });
+    expect(getImportButton()).toBeTruthy();
+  });
+
+  it('migrates with the input values as strings', () => {
+    // e.g. `value: 9100` in YAML, while the API only accepts strings.
+    render(<GrafanaFlow dashboard={withInputs('PORT', 9100)} />);
+    expect(screen.getByLabelText<HTMLInputElement>('PORT').value).toBe('9100');
+
+    fireEvent.click(getMigrateButton());
+    expect(migrate).toHaveBeenLastCalledWith(expect.objectContaining({ input: { PORT: '9100' } }));
   });
 
   it('migrates with the inputs of the current dashboard', () => {
-    const withInputs = (name: string): Record<string, unknown> => ({
-      ...grafanaDashboard,
-      __inputs: [{ name, value: `${name}-default` }],
-    });
     const { rerender } = render(<GrafanaFlow dashboard={withInputs('first')} />);
     fireEvent.blur(screen.getByLabelText('first'), { target: { value: 'typed' } });
     fireEvent.click(getMigrateButton());

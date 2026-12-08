@@ -104,10 +104,11 @@ export function parseDashboard(definition: string): Dashboard {
   }
   if (value.kind === 'PersesDashboard') {
     return invalid(
-      'PersesDashboard resources of the Perses operator are not supported. Import the Perses dashboard instead (kind Dashboard).',
+      'PersesDashboard resources of the Perses operator are not supported. Import a Perses dashboard instead: a resource of kind Dashboard, with the spec (v1alpha1) or spec.config (v1alpha2) of this resource as its spec.',
     );
   }
-  if (value.kind !== 'Dashboard') {
+  // Like the API and percli, which accept the kind in any case.
+  if (typeof value.kind !== 'string' || value.kind.toLowerCase() !== 'dashboard') {
     return invalid(
       `Resources of kind ${JSON.stringify(value.kind)} can't be imported, only dashboards (kind Dashboard).`,
     );

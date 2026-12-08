@@ -31,14 +31,19 @@ import { useNavigate } from 'react-router-dom';
 
 import { useIsReadonly } from '../../context/Config';
 import { useCreateDashboardMutation } from '../../model/dashboard-client';
-import type { MigrateBodyRequest } from '../../model/migrate-client';
 import { useMigrate } from '../../model/migrate-client';
 import { useProjectList } from '../../model/project-client';
 
 type Input = {
   name: string;
-  value?: string;
+  // Not always a string, e.g. `value: 9100` in YAML.
+  value?: unknown;
 };
+
+function isSameInput(a: Record<string, string>, b: Record<string, string>): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}
 
 // GrafanaLightDashboard is a Grafana dashboard that may have some variables that need to be replaced by the user.
 interface GrafanaLightDashboard {
@@ -67,18 +72,23 @@ function GrafanaFlow({ dashboard, defaultProject, disabled = false }: GrafanaFlo
   const [inputValues, setInputValues] = useState<Record<string, string>>({});
   const [useDefaultDatasource, setUseDefaultDatasource] = useState(false);
   // Derived from the current dashboard, as it can change while this component stays mounted (e.g. edited definition).
-  const migrateRequest = useMemo<MigrateBodyRequest>(
-    () => ({
-      input: Object.fromEntries(
-        dashboard.__inputs?.map((input) => [input.name, inputValues[input.name] ?? input.value ?? '']) ?? [],
+  // The values are converted to strings, the only type accepted by the API.
+  const currentInput = useMemo<Record<string, string>>(
+    () =>
+      Object.fromEntries(
+        dashboard.__inputs?.map(({ name, value }) => [name, inputValues[name] ?? String(value ?? '')]) ?? [],
       ),
-      grafanaDashboard: dashboard,
-      useDefaultDatasource,
-    }),
-    [dashboard, inputValues, useDefaultDatasource],
+    [dashboard, inputValues],
   );
-  // The migration output is only relevant while the request it was made with is the current one.
-  const isMigrationUpToDate = migrateMutation.variables === migrateRequest;
+  // The migration output is only relevant while it is the one of the current dashboard, inputs and option.
+  // The inputs and the option are compared by content. The dashboard is compared by identity, as it can be large:
+  // it's a new object each time the definition is parsed again, which at worst hides an output still up to date.
+  const migrated = migrateMutation.variables;
+  const isMigrationUpToDate =
+    migrated !== undefined &&
+    migrated.grafanaDashboard === dashboard &&
+    migrated.useDefaultDatasource === useDefaultDatasource &&
+    isSameInput(migrated.input ?? {}, currentInput);
   const { data, isPending, error } = useProjectList();
   const projectNames = useMemo(() => (data ?? []).map((project) => project.metadata.name), [data]);
   // A project that isn't one of the user's projects, like an unknown default project, is ignored.
@@ -88,10 +98,7 @@ function GrafanaFlow({ dashboard, defaultProject, disabled = false }: GrafanaFlo
   });
 
   const setInput = (key: string, value: string): void => {
-    // Keep the same object when nothing changed, so that the migration output stays up to date.
-    setInputValues((currentValues) =>
-      currentValues[key] === value ? currentValues : { ...currentValues, [key]: value },
-    );
+    setInputValues((currentValues) => ({ ...currentValues, [key]: value }));
   };
 
   const importOnClick = (): void => {
@@ -118,9 +125,9 @@ function GrafanaFlow({ dashboard, defaultProject, disabled = false }: GrafanaFlo
           return (
             <TextField
               // Remounted when the dashboard gives another default value, as the field is uncontrolled.
-              key={`input-${index}-${input.name}-${input.value ?? ''}`}
+              key={`input-${index}-${input.name}-${String(input.value ?? '')}`}
               label={input.name}
-              defaultValue={migrateRequest.input?.[input.name] ?? ''}
+              defaultValue={currentInput[input.name] ?? ''}
               variant="outlined"
               onBlur={(e) => setInput(input.name, e.target.value)}
             />
@@ -151,7 +158,9 @@ function GrafanaFlow({ dashboard, defaultProject, disabled = false }: GrafanaFlo
           variant="contained"
           disabled={disabled || migrateMutation.isPending}
           startIcon={<AutoFix />}
-          onClick={() => migrateMutation.mutate(migrateRequest)}
+          onClick={() =>
+            migrateMutation.mutate({ input: currentInput, grafanaDashboard: dashboard, useDefaultDatasource })
+          }
         >
           Migrate
         </Button>
