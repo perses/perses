@@ -16,11 +16,12 @@
 package sqlproxy
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -45,8 +46,10 @@ func envOrDefault(key, defaultValue string) string {
 // serveSQLQuery sends the query to the SQL proxy, like the frontend does.
 func serveSQLQuery(t *testing.T, s *Proxy, query string) (*httptest.ResponseRecorder, error) {
 	t.Helper()
-	body := fmt.Sprintf(`{"query": %q}`, query)
-	req := httptest.NewRequest(http.MethodPost, "http://perses.example.com/proxy", strings.NewReader(body))
+	// Encoded as JSON (and not quoted with %q): the escape sequences of Go, like \v, are not valid in JSON.
+	body, err := json.Marshal(sqlQuery{Query: query})
+	require.NoError(t, err)
+	req := httptest.NewRequest(http.MethodPost, "http://perses.example.com/proxy", bytes.NewReader(body))
 	rec := httptest.NewRecorder()
 	return rec, s.Serve(echo.New().NewContext(req, rec))
 }
@@ -233,5 +236,18 @@ func TestSQLProxy_MariaDB(t *testing.T) {
 		_, err := serveSQLQuery(t, newMariaDBProxy(map[string]string{"multiStatements": "true"}), fmt.Sprintf("SELECT 1; COMMIT; DELETE FROM %s", table))
 		require.Error(t, err)
 		assert.Equal(t, 3, countRows(t, newMariaDBProxy(nil), table))
+	})
+
+	t.Run("file-writing queries rejected, whatever separates INTO from OUTFILE", func(t *testing.T) {
+		// The read-only transaction doesn't prevent writing a file: the SQL proxy must reject these queries itself.
+		for _, separator := range []string{" ", "#x\n", "\v"} {
+			for _, keyword := range []string{"OUTFILE", "DUMPFILE"} {
+				query := fmt.Sprintf("SELECT 1 INTO%s%s '/tmp/%s_%d'", separator, keyword, table, time.Now().UnixNano())
+				_, err := serveSQLQuery(t, newMariaDBProxy(nil), query)
+				if assert.Error(t, err, "query: %q", query) {
+					assert.Contains(t, err.Error(), "only read-only queries are allowed", "query: %q", query)
+				}
+			}
+		}
 	})
 }

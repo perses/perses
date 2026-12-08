@@ -137,7 +137,7 @@ func (s *Proxy) Serve(c *echo.Context) error {
 	cleanQuery, isValid := sanitizeAndValidateQuery(q.Query)
 	if !isValid {
 		s.logWithDefaultEntry().WithField("query", q.Query).Error("rejected query not starting with a read statement keyword")
-		return apiinterface.HandleBadRequestError(fmt.Sprintf("only read-only queries are allowed through the SQL proxy. The query must start with one of: %s, and must not contain INTO OUTFILE or INTO DUMPFILE", strings.Join(readOnlyStatementKeywords, ", ")))
+		return apiinterface.HandleBadRequestError(fmt.Sprintf("only read-only queries are allowed through the SQL proxy. The query must start with one of: %s, and must not contain OUTFILE or DUMPFILE", strings.Join(readOnlyStatementKeywords, ", ")))
 	}
 
 	// add password if provided
@@ -536,16 +536,17 @@ func writeJSONResponse(c *echo.Context, rows *sql.Rows, datasourceName, projectN
 	return c.JSON(http.StatusOK, response)
 }
 
-// sanitizeAndValidateQuery removes comments from a SQL query and validates it is read-only.
-// Returns the cleaned query (without comments) and true if the query is safe to execute.
-// Returns an empty string and false if the query contains write operations or is invalid.
-// intoOutfilePattern matches SELECT ... INTO OUTFILE / INTO DUMPFILE, whatever the
-// whitespace between the keywords (tab, newline, ...).
-var intoOutfilePattern = regexp.MustCompile(`\bINTO\s+(OUTFILE|DUMPFILE)\b`)
+// fileWritePattern matches the OUTFILE and DUMPFILE keywords of SELECT ... INTO OUTFILE / INTO DUMPFILE.
+// Only these keywords are matched, not INTO: MySQL and MariaDB accept separators between INTO and them
+// that are not whitespace, like a "#" comment (not removed by removeSQLComments) or a vertical tab.
+var fileWritePattern = regexp.MustCompile(`\b(OUTFILE|DUMPFILE)\b`)
 
 // readOnlyStatementKeywords are the keywords a query sent to the SQL proxy is allowed to start with.
 var readOnlyStatementKeywords = []string{"SELECT", "WITH", "SHOW", "DESCRIBE", "DESC", "EXPLAIN", "VALUES", "TABLE"}
 
+// sanitizeAndValidateQuery removes comments from a SQL query and validates it is read-only.
+// Returns the cleaned query (without comments) and true if the query is safe to execute.
+// Returns an empty string and false if the query contains write operations or is invalid.
 func sanitizeAndValidateQuery(query string) (string, bool) {
 	if query == "" {
 		return "", false
@@ -583,9 +584,9 @@ func sanitizeAndValidateQuery(query string) (string, bool) {
 	// SELECT ... INTO OUTFILE / INTO DUMPFILE inside a read-only transaction, so the
 	// database itself does not stop it. With the FILE privilege of the datasource's
 	// database user, such a query writes a file on the database host.
-	// The check is text-based: a string literal containing the exact pattern
-	// "INTO OUTFILE" / "INTO DUMPFILE" is rejected as well, which is an accepted trade-off.
-	if intoOutfilePattern.MatchString(upperQuery) {
+	// The check is text-based: a string literal or an identifier equal to the word
+	// OUTFILE / DUMPFILE is rejected as well, which is an accepted trade-off.
+	if fileWritePattern.MatchString(upperQuery) {
 		return "", false
 	}
 
@@ -603,14 +604,14 @@ func firstKeyword(query string) string {
 	return query[:end]
 }
 
-// removeSQLComments removes SQL comments from a string
-// Supports both -- single-line comments and /* */ multi-line comments
+// removeSQLComments removes the -- single-line comments and the /* */ multi-line comments from a SQL query.
+// The "#" single-line comments of MySQL are not removed: "#" is an operator in PostgreSQL (e.g. "#>>" on jsonb).
 func removeSQLComments(query string) string {
 	var result strings.Builder
 	i := 0
 
 	for i < len(query) {
-		// Check for single-line comment (-- or #)
+		// Check for a -- single-line comment or a /* */ multi-line comment
 		if i+1 < len(query) && (query[i:i+2] == "--" || query[i:i+2] == "/*") {
 			if query[i:i+2] == "--" {
 				// Skip until the end of line

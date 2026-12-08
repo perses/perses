@@ -340,6 +340,37 @@ func TestSanitizeAndValidateQuery(t *testing.T) {
 			expectedValid: false,
 			expectClean:   false,
 		},
+		// MySQL and MariaDB accept separators between INTO and OUTFILE / DUMPFILE other than whitespace.
+		{
+			name:          "INTO OUTFILE with a # comment between keywords",
+			query:         "SELECT 1 INTO#x\nOUTFILE '/tmp/pwned'",
+			expectedValid: false,
+			expectClean:   false,
+		},
+		{
+			name:          "INTO DUMPFILE with a # comment between keywords",
+			query:         "SELECT 'a' INTO#x\nDUMPFILE '/tmp/pwned'",
+			expectedValid: false,
+			expectClean:   false,
+		},
+		{
+			name:          "lowercase into outfile with a # comment between keywords",
+			query:         "select 1 into#x\noutfile '/tmp/pwned'",
+			expectedValid: false,
+			expectClean:   false,
+		},
+		{
+			name:          "INTO OUTFILE with a vertical tab between keywords",
+			query:         "SELECT 1 INTO\vOUTFILE '/tmp/pwned'",
+			expectedValid: false,
+			expectClean:   false,
+		},
+		{
+			name:          "identifier only containing outfile remains allowed",
+			query:         "SELECT outfile_path FROM exports",
+			expectedValid: true,
+			expectClean:   true,
+		},
 		{
 			name:          "SELECT INTO a user variable remains allowed",
 			query:         "SELECT 1 INTO @x",
@@ -397,6 +428,13 @@ func TestSanitizeAndValidateQuery_CleanQueryOutput(t *testing.T) {
 			name:               "multiple comments removed",
 			query:              "-- first\n/* second */ SELECT * FROM users -- third",
 			expectedCleanQuery: "SELECT * FROM users",
+			expectedValid:      true,
+		},
+		{
+			// # starts a comment in MySQL, but it is an operator in PostgreSQL: it must not be removed.
+			name:               "PostgreSQL # operators are kept",
+			query:              "SELECT data #>> '{a,b}', data #- '{c}', 5 # 3 FROM t",
+			expectedCleanQuery: "SELECT data #>> '{a,b}', data #- '{c}', 5 # 3 FROM t",
 			expectedValid:      true,
 		},
 	}
