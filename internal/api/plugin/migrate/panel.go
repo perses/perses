@@ -140,19 +140,29 @@ func (m *completeMigration) migrateQueries(targets []json.RawMessage, result *da
 	// As Grafana does not provide a type of their queries, we can only execute every query migration script hoping there is only one that matches the target.
 	for _, target := range targets {
 		// We try first to execute the migration script from the dev migration instance.
-		isQueryMigrationEmpty := migrateQuery(m.devMig.queries, target, result)
-		if isQueryMigrationEmpty {
-			// If the migration failed, we tried again with the prod migration instance.
-			isQueryMigrationEmpty = migrateQuery(m.mig.queries, target, result)
-			if isQueryMigrationEmpty {
-				result.Spec.Queries = append(result.Spec.Queries, dashboard.Query{
-					Kind: string(plugin.KindTimeSeriesQuery),
-					Spec: dashboard.QuerySpec{
-						Plugin: defaultQueryPlugin,
-					},
-				})
+		devMatches := migrateQuery(m.devMig.queries, target, result)
+		if devMatches == 1 {
+			continue
+		}
+		// If the migration failed, we try again with the prod migration instance.
+		prodMatches := migrateQuery(m.mig.queries, target, result)
+		if prodMatches == 1 {
+			continue
+		}
+		// The targets matched by several plugins are already logged by migrateQuery.
+		if devMatches == 0 && prodMatches == 0 {
+			if logrus.IsLevelEnabled(logrus.DebugLevel) {
+				logrus.Debugf("failed query migration: no plugins found matching target; target JSON: %s", target)
+			} else {
+				logrus.Warn("failed query migration: no plugins found matching target")
 			}
 		}
+		result.Spec.Queries = append(result.Spec.Queries, dashboard.Query{
+			Kind: string(plugin.KindTimeSeriesQuery),
+			Spec: dashboard.QuerySpec{
+				Plugin: defaultQueryPlugin,
+			},
+		})
 	}
 }
 
@@ -173,7 +183,10 @@ func sprintKinds(mq []matchedQuery) string {
 // executeQueryScript is a package-level variable so tests can stub it without real CUE files.
 var executeQueryScript = ExecuteQueryScript
 
-func migrateQuery(queries map[string]*queryInstance, target json.RawMessage, result *dashboard.Panel) bool {
+// migrateQuery executes the given query migration scripts on the target, and adds the migrated query to the panel when
+// exactly one of them matches the target. It returns the number of scripts matching the target.
+// It doesn't log when no script matches the target, as the caller may then try other scripts.
+func migrateQuery(queries map[string]*queryInstance, target json.RawMessage, result *dashboard.Panel) int {
 	var matchedQueries []matchedQuery
 	// As we cannot have a direct matching between the Grafana model and the query plugin,
 	// we can only execute every query migration script hoping at most one will work.
@@ -196,24 +209,17 @@ func migrateQuery(queries map[string]*queryInstance, target json.RawMessage, res
 		} else {
 			logrus.Warnf("ambiguous query migration: %d plugins matched the same target: %s", len(matchedQueries), sprintKinds(matchedQueries))
 		}
-		return true
+		return len(matchedQueries)
 	}
-	if len(matchedQueries) == 0 {
-		if logrus.IsLevelEnabled(logrus.DebugLevel) {
-			logrus.Debugf("failed query migration: no plugins found matching target; target JSON: %s", target)
-		} else {
-			logrus.Warn("failed query migration: no plugins found matching target")
-		}
-		return true
+	if len(matchedQueries) == 1 {
+		result.Spec.Queries = append(result.Spec.Queries, dashboard.Query{
+			Kind: string(matchedQueries[0].query.kind),
+			Spec: dashboard.QuerySpec{
+				Plugin: *matchedQueries[0].plugin,
+			},
+		})
 	}
-	result.Spec.Queries = append(result.Spec.Queries, dashboard.Query{
-		Kind: string(matchedQueries[0].query.kind),
-		Spec: dashboard.QuerySpec{
-			Plugin: *matchedQueries[0].plugin,
-		},
-	})
-
-	return false
+	return len(matchedQueries)
 }
 
 func ExecuteQueryScript(cueScript *build.Instance, grafanaQueryData []byte) (*plugin.Plugin, bool, error) {
