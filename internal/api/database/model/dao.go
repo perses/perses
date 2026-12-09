@@ -30,6 +30,17 @@ type Query interface {
 	// In case of project resource, this will return the project name set in the query parameter or in the URL path.
 	GetProjectQueryParam() string
 	SetProjectQueryParam(project string)
+	// RestrictToProjects restricts the list of project resources to the given projects (in addition to the project
+	// set with SetProjectQueryParam), so that the resources of several projects are listed with a single request to
+	// the database. An empty list matches no resource. It is ignored by the queries of the global resources.
+	RestrictToProjects(projects []string)
+}
+
+// RestrictedProjects returns the projects that a query keeps to restrict its list to the given projects: a copy of
+// them that is never nil, since a nil list means that the query isn't restricted, while an empty list matches no
+// resource.
+func RestrictedProjects(projects []string) []string {
+	return append(make([]string, 0, len(projects)), projects...)
 }
 
 type DAO interface {

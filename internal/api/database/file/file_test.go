@@ -22,10 +22,12 @@ import (
 	"testing"
 
 	databaseModel "github.com/perses/perses/internal/api/database/model"
+	"github.com/perses/perses/internal/api/interface/v1/dashboard"
 	"github.com/perses/perses/internal/api/interface/v1/project"
 	"github.com/perses/perses/pkg/model/api/config"
 	modelV1 "github.com/perses/perses/pkg/model/api/v1"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func removeAllFiles(t *testing.T) {
@@ -156,6 +158,69 @@ func TestDAO_Query(t *testing.T) {
 	assert.Equal(t, projectEntity.Metadata.Name, result[0].Metadata.Name)
 	assert.Equal(t, projectEntity.Metadata.Name, result2[0].Metadata.Name)
 	removeAllFiles(t)
+}
+
+// createDashboardInProjects creates a dashboard in each of the given projects.
+func createDashboardInProjects(t *testing.T, d *DAO, projects ...string) {
+	t.Helper()
+	for _, projectName := range projects {
+		require.NoError(t, d.Create(&modelV1.Dashboard{
+			Kind: modelV1.KindDashboard,
+			Metadata: modelV1.ProjectMetadata{
+				Metadata:               modelV1.Metadata{Name: "dashboard"},
+				ProjectMetadataWrapper: modelV1.ProjectMetadataWrapper{Project: projectName},
+			},
+		}))
+	}
+}
+
+// projectsOfDashboards returns the project of each dashboard of the rows.
+func projectsOfDashboards(t *testing.T, rows []json.RawMessage) []string {
+	t.Helper()
+	var projects []string
+	for _, row := range rows {
+		var dashboardRow modelV1.Dashboard
+		require.NoError(t, json.Unmarshal(row, &dashboardRow))
+		projects = append(projects, dashboardRow.Metadata.Project)
+	}
+	return projects
+}
+
+func TestDAO_QueryAndDeleteSeveralProjects(t *testing.T) {
+	d := newDAO()
+	t.Cleanup(func() { removeAllFiles(t) })
+	createDashboardInProjects(t, d, "p1", "p2", "p3")
+	query := &dashboard.Query{}
+	// The projects that don't exist are ignored, and a project listed twice is read once.
+	query.RestrictToProjects([]string{"p1", "p3", "unknown", "P1"})
+
+	var result []json.RawMessage
+	require.NoError(t, d.Query(query, &result))
+	assert.ElementsMatch(t, []string{"p1", "p3"}, projectsOfDashboards(t, result))
+
+	require.NoError(t, d.DeleteByQuery(query))
+	result = nil
+	require.NoError(t, d.Query(&dashboard.Query{}, &result))
+	assert.ElementsMatch(t, []string{"p2"}, projectsOfDashboards(t, result))
+}
+
+// TestDAO_QueryAndDeleteNoProject checks that a query restricted to an empty list of projects matches no resource:
+// it must never read or delete the resources of every project.
+func TestDAO_QueryAndDeleteNoProject(t *testing.T) {
+	d := newDAO()
+	t.Cleanup(func() { removeAllFiles(t) })
+	createDashboardInProjects(t, d, "p1", "p2")
+	query := &dashboard.Query{}
+	query.RestrictToProjects(nil)
+
+	var result []json.RawMessage
+	require.NoError(t, d.Query(query, &result))
+	assert.Empty(t, result)
+
+	require.NoError(t, d.DeleteByQuery(query))
+	result = nil
+	require.NoError(t, d.Query(&dashboard.Query{}, &result))
+	assert.ElementsMatch(t, []string{"p1", "p2"}, projectsOfDashboards(t, result))
 }
 
 func TestDAO_Delete(t *testing.T) {
