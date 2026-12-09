@@ -43,11 +43,7 @@ func ExtractParameters(ctx *echo.Context, caseSensitive bool) apiInterface.Param
 }
 
 func isJSONContentType(ctx *echo.Context) bool {
-	contentType := ctx.Request().Header.Get(echo.HeaderContentType)
-	if len(contentType) == 0 {
-		return false
-	}
-	return strings.Contains(contentType, echo.MIMEApplicationJSON)
+	return utils.RequestMediaType(ctx.Request()) == echo.MIMEApplicationJSON
 }
 
 // Toolbox is an interface that defines the different methods that can be used in the different endpoint of the API.
