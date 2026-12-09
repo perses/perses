@@ -171,6 +171,23 @@ func TestUpdate_PreservesSource(t *testing.T) {
 	assert.Equal(t, v1.DiscoveryTypeKubernetes, got.Source.Discovery.Type)
 }
 
+// TestUpdate_KeepsNilSource verifies that the regular Update path cannot stamp
+// a Source on a datasource that has none, such as one created through the API.
+func TestUpdate_KeepsNilSource(t *testing.T) {
+	svc := newRealService(t)
+	_, err := svc.Create(nil, newEntity("ds-manual"))
+	require.NoError(t, err)
+
+	patch := newEntity("ds-manual")
+	patch.Source = &v1.Source{Discovery: &v1.DiscoverySource{Name: "kube-prod", Type: v1.DiscoveryTypeKubernetes}}
+	_, err = svc.Update(nil, patch, apiInterface.Parameters{Name: "ds-manual"})
+	require.NoError(t, err)
+
+	got, err := svc.Get(apiInterface.Parameters{Name: "ds-manual"})
+	require.NoError(t, err)
+	assert.Nil(t, got.Source, "Update must not let the client set Source")
+}
+
 // filterDS builds a datasource with an optional discovery source for the
 // List filtering test below.
 func filterDS(name string, discoveryName string, discoveryType v1.DiscoveryType) *v1.GlobalDatasource {

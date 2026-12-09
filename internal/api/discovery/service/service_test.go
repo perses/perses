@@ -281,6 +281,11 @@ func newRealGlobalDatasourceService(t *testing.T) globaldatasource.Service {
 	fileDAO := &databaseFile.DAO{
 		Folder:    t.TempDir(),
 		Extension: config.JSONExtension,
+		// CaseSensitive: true avoids a path mismatch on Linux: t.TempDir()
+		// includes the mixed-case test name, and CaseSensitive: false would
+		// lowercase only the query path, producing a different directory on a
+		// case-sensitive filesystem.
+		CaseSensitive: true,
 	}
 	dao := globaldatasourceImpl.NewDAO(fileDAO)
 	authz, err := authorization.New(nil, nil, nil, nil, nil, config.Config{})
@@ -373,4 +378,47 @@ func TestApply_StopsWhenContextIsCanceled(t *testing.T) {
 
 	require.ErrorIs(t, svc.Apply(ctx, []*v1.GlobalDatasource{makeEntity("ds-a1")}), context.Canceled)
 	assert.Empty(t, fake.store)
+}
+
+// failingExistingService fails Get and UpdateForDiscovery, the two calls Apply
+// makes when a datasource already exists, each for one datasource.
+type failingExistingService struct {
+	*fakeGlobalDatasourceService
+	errGet, errUpdate error
+}
+
+func (f *failingExistingService) Get(parameters apiInterface.Parameters) (*v1.GlobalDatasource, error) {
+	if parameters.Name == "ds-get" {
+		return nil, f.errGet
+	}
+	return f.fakeGlobalDatasourceService.Get(parameters)
+}
+
+func (f *failingExistingService) UpdateForDiscovery(entity *v1.GlobalDatasource, parameters apiInterface.Parameters) (*v1.GlobalDatasource, error) {
+	if entity.Metadata.Name == "ds-update" {
+		return nil, f.errUpdate
+	}
+	return f.fakeGlobalDatasourceService.UpdateForDiscovery(entity, parameters)
+}
+
+func TestApply_ReturnsGetAndUpdateErrors(t *testing.T) {
+	fake := &failingExistingService{
+		fakeGlobalDatasourceService: newFakeService(
+			storeEntity("ds-get", "kube-prod"),
+			storeEntity("ds-update", "kube-prod"),
+			storeEntity("ds-good", "kube-prod"),
+		),
+		errGet:    errors.New("get failed"),
+		errUpdate: errors.New("update failed"),
+	}
+	svc := New(false, fake, v1.DiscoverySource{Name: "kube-prod", Type: v1.DiscoveryTypeKubernetes})
+	good := makeEntity("ds-good")
+
+	err := svc.Apply(context.Background(), []*v1.GlobalDatasource{makeEntity("ds-get"), makeEntity("ds-update"), good})
+
+	require.ErrorIs(t, err, fake.errGet)
+	require.ErrorIs(t, err, fake.errUpdate)
+	assert.ErrorContains(t, err, `"ds-get"`)
+	assert.ErrorContains(t, err, `"ds-update"`)
+	assert.Same(t, good, fake.store["ds-good"], "an error must not stop the other datasources")
 }
