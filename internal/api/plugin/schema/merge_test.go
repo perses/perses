@@ -302,6 +302,24 @@ func TestGenerateSchemaDefinitionsLanguageVersions(t *testing.T) {
 			invalid: `{thresholds: warn: name: "crit"}`,
 		},
 		{
+			title: "plugin without CUE module declaring an older language version with an alias",
+			files: map[string]string{
+				"panel.cue": "@version(\"v0.17.1\")\n\npackage model\n\nkind: \"LegacyAliasChart\"\nspec: close({\n\tthresholds?: [Name=string]: name: Name\n})\n",
+			},
+			kind:    "LegacyAliasChart",
+			valid:   `{thresholds: warn: name: "warn"}`,
+			invalid: `{thresholds: warn: name: "crit"}`,
+		},
+		{
+			title: "plugin without CUE module declaring an older language version with an embedded definition",
+			files: map[string]string{
+				"panel.cue": "@version(\"v0.17.1\")\n\npackage model\n\nkind: \"LegacyEmbeddingChart\"\nspec: close({\n\t#base\n\tc: string\n})\n\n#base: a: string\n",
+			},
+			kind:    "LegacyEmbeddingChart",
+			valid:   `{a: "a", c: "c"}`,
+			invalid: `{a: "a", c: "c", unknown: true}`,
+		},
+		{
 			title: "plugin without CUE module whose files are written for different language versions",
 			files: map[string]string{
 				"panel.cue": "@version(\"v0.17.0\")\n\npackage model\n\nkind: \"MixedChart\"\nspec: close({\n\tb?: #B\n})\n",

@@ -58,6 +58,11 @@ func TestUpgradeInstance(t *testing.T) {
 			version: SchemaLanguageVersion,
 		},
 		{
+			title:   "schema declaring an older language version with the @version attribute",
+			source:  "@version(\"v0.17.1\")\n" + legacySource,
+			version: LegacyLanguageVersion,
+		},
+		{
 			title:   "schema of an older language version using the experiment of the strict embedding",
 			source:  "@experiment(explicitopen)\n#A: {a: string}\n#B: {#A..., b: string}\n#C: [Name=string]: {name: Name}\n",
 			version: LegacyLanguageVersion,

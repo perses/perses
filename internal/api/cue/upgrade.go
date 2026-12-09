@@ -120,7 +120,9 @@ func fixFile(f *ast.File, version string) (result []byte, err error) {
 			err = fmt.Errorf("could not upgrade the file from the CUE language version %s: %v", version, r)
 		}
 	}()
-	result, err = format.Node(fix.File(f, fix.UpgradeVersion(SchemaLanguageVersion)))
+	fixed := fix.File(f, fix.UpgradeVersion(SchemaLanguageVersion))
+	removeVersionAttribute(fixed)
+	result, err = format.Node(fixed)
 	if err != nil {
 		return nil, fmt.Errorf("could not format the upgraded file: %w", err)
 	}
@@ -164,4 +166,19 @@ func builtinImports(expr ast.Expr) []ast.Decl {
 		return true
 	}, nil)
 	return imports
+}
+
+// removeVersionAttribute removes the @version attribute of the file, which fix.File keeps: it would override the
+// version the upgraded file is parsed for, and reject the syntax that the rewrites introduce.
+func removeVersionAttribute(f *ast.File) {
+	decls := f.Decls[:0]
+	for _, decl := range f.Decls {
+		if attr, ok := decl.(*ast.Attribute); ok {
+			if key, _ := attr.Split(); key == "version" {
+				continue
+			}
+		}
+		decls = append(decls, decl)
+	}
+	f.Decls = decls
 }
