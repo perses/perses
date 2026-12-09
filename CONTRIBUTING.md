@@ -156,17 +156,18 @@ on dashboards of `internal/api/plugin/migrate/testdata/dashboards`, with the tes
 BENCH_DIR=$(mktemp -d)
 git worktree add --detach "$BENCH_DIR/base" "$(git merge-base origin/main HEAD)"
 (cd "$BENCH_DIR/base" && go test -c -o "$BENCH_DIR/base.test" ./internal/api/plugin/)
-git worktree remove "$BENCH_DIR/base"
 go test -c -o "$BENCH_DIR/pr.test" ./internal/api/plugin/
 for i in 1 2 3 4 5 6; do
-  (cd internal/api/plugin && "$BENCH_DIR/base.test" -test.run '^$' -test.bench Migrate -test.benchmem >> "$BENCH_DIR/base.txt")
+  (cd "$BENCH_DIR/base/internal/api/plugin" && "$BENCH_DIR/base.test" -test.run '^$' -test.bench Migrate -test.benchmem >> "$BENCH_DIR/base.txt")
   (cd internal/api/plugin && "$BENCH_DIR/pr.test" -test.run '^$' -test.bench Migrate -test.benchmem >> "$BENCH_DIR/pr.txt")
 done
+git worktree remove "$BENCH_DIR/base"
 go run golang.org/x/perf/cmd/benchstat@latest base="$BENCH_DIR/base.txt" pr="$BENCH_DIR/pr.txt"
 ```
 
-The test binaries read the dashboards and plugins through relative paths, so they must run from
-`internal/api/plugin`. It takes about 3 minutes. In the PR description, paste the full `benchstat` output and explain
+The test binaries read the dashboards and plugins through relative paths, so each one must run from
+`internal/api/plugin` of its own tree (the base worktree for the base binary), which is why the base worktree is removed
+only after the loop. Otherwise the base code would be measured with the fixtures of your branch. It takes about 3 minutes. In the PR description, paste the full `benchstat` output and explain
 every regression it reports (in `sec/op`, `B/op` or `allocs/op`). Don't modify the benchmarks or their list of
 dashboards unless it is required, as the comparison with the base would no longer be possible.
 
