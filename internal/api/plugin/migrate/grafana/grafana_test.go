@@ -61,6 +61,37 @@ func TestDashboardUnmarshal(t *testing.T) {
 			},
 		},
 		{
+			title: "Targets without datasource use the datasource of the panel",
+			data: `{
+    "title": "Test Dashboard",
+    "panels": [
+      {
+        "title": "Panel 1",
+        "type": "timeseries",
+        "datasource": {"type": "prometheus", "uid": "$datasource"},
+        "targets": [
+          {"expr": "up", "refId": "A"},
+          {"datasource": {"type": "loki", "uid": "logs"}, "expr": "{job=\"api\"}", "refId": "B"}
+        ]
+      }
+    ]
+  }`,
+			expected: &Dashboard{
+				Title: "Test Dashboard",
+				Panels: []Panel{
+					{
+						Title: "Panel 1",
+						Type:  "timeseries",
+						Targets: []json.RawMessage{
+							json.RawMessage(`{"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"up","refId":"A"}`),
+							json.RawMessage(`{"datasource": {"type": "loki", "uid": "logs"}, "expr": "{job=\"api\"}", "refId": "B"}`),
+						},
+						RawMessage: json.RawMessage(`{"datasource":{"type":"prometheus","uid":"$datasource"},"targets":[{"datasource":{"type":"prometheus","uid":"$datasource"},"expr":"up","refId":"A"},{"datasource":{"type":"loki","uid":"logs"},"expr":"{job=\"api\"}","refId":"B"}],"title":"Panel 1","type":"timeseries"}`),
+					},
+				},
+			},
+		},
+		{
 			title: "Time settings",
 			data: `{
     "title": "Test Dashboard",
