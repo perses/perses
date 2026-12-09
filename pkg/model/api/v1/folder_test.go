@@ -456,7 +456,7 @@ func TestUnmarshalFolderSuccess(t *testing.T) {
 			},
 		},
 		{
-			title: "sub-folder and dashboard with the same name at the same level are allowed",
+			title: "sub-folder and dashboard with the same name at the same level are allowed, in any order",
 			jason: `
 {
   "kind": "Folder",
@@ -473,6 +473,14 @@ func TestUnmarshalFolderSuccess(t *testing.T) {
       {
         "kind": "Dashboard",
         "name": "overview"
+      },
+      {
+        "kind": "Dashboard",
+        "name": "nodes"
+      },
+      {
+        "kind": "Folder",
+        "name": "nodes"
       }
     ]
   }
@@ -485,6 +493,8 @@ func TestUnmarshalFolderSuccess(t *testing.T) {
 					Items: []FolderItem{
 						{Kind: KindFolder, Name: "overview"},
 						{Kind: KindDashboard, Name: "overview"},
+						{Kind: KindDashboard, Name: "nodes"},
+						{Kind: KindFolder, Name: "nodes"},
 					},
 				},
 			},
