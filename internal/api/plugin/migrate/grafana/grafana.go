@@ -106,15 +106,17 @@ func (p *Panel) UnmarshalJSON(data []byte) error {
 		if err := json.Unmarshal(targets, &panel.Targets); err != nil {
 			return err
 		}
-		// The migration scripts of the queries only receive the targets, so they need to hold the datasource Grafana
-		// runs them with. The raw panel gets the same targets, for the migration script of the panel.
-		if inheritPanelDatasource(panel.Targets, tmp["datasource"]) {
-			resolvedTargets, err := json.Marshal(panel.Targets)
-			if err != nil {
-				return err
-			}
-			tmp["targets"] = resolvedTargets
+		// The migration scripts of the queries only receive the targets, so the targets without datasource get the one
+		// of their panel. The raw panel holds the resolved targets too, so that the migration scripts of the panel and
+		// of its queries get the same targets.
+		if err := inheritPanelDatasource(panel.Targets, tmp["datasource"]); err != nil {
+			return err
 		}
+		resolvedTargets, err := json.Marshal(panel.Targets)
+		if err != nil {
+			return err
+		}
+		tmp["targets"] = resolvedTargets
 	}
 	if links, ok := tmp["links"]; ok {
 		if err := json.Unmarshal(links, &panel.Links); err != nil {

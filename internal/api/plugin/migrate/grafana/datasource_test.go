@@ -28,28 +28,49 @@ func TestInheritPanelDatasource(t *testing.T) {
 		panelDatasource string
 		targets         []string
 		expectedTargets []string
-		expectedChanged bool
 	}{
 		{
 			title:           "target without datasource uses the datasource of the panel",
 			panelDatasource: promDatasource,
 			targets:         []string{`{"expr": "up", "refId": "A"}`},
 			expectedTargets: []string{`{"datasource": {"type": "prometheus", "uid": "$datasource"}, "expr": "up", "refId": "A"}`},
-			expectedChanged: true,
 		},
 		{
 			title:           "target with a null datasource uses the datasource of the panel",
 			panelDatasource: promDatasource,
 			targets:         []string{`{"datasource": null, "expr": "up"}`},
 			expectedTargets: []string{`{"datasource": {"type": "prometheus", "uid": "$datasource"}, "expr": "up"}`},
-			expectedChanged: true,
 		},
 		{
 			title:           "target with a datasource without UID uses the datasource of the panel",
 			panelDatasource: promDatasource,
 			targets:         []string{`{"datasource": {"type": "prometheus"}, "expr": "up"}`},
 			expectedTargets: []string{`{"datasource": {"type": "prometheus", "uid": "$datasource"}, "expr": "up"}`},
-			expectedChanged: true,
+		},
+		{
+			title:           "target with a datasource with a null UID uses the datasource of the panel",
+			panelDatasource: promDatasource,
+			targets:         []string{`{"datasource": {"type": "prometheus", "uid": null}, "expr": "up"}`},
+			expectedTargets: []string{`{"datasource": {"type": "prometheus", "uid": "$datasource"}, "expr": "up"}`},
+		},
+		{
+			// Unlike the schema migration 36 of Grafana, which keeps such a datasource.
+			title:           "target with a datasource with an empty UID uses the datasource of the panel",
+			panelDatasource: promDatasource,
+			targets:         []string{`{"datasource": {"type": "prometheus", "uid": ""}, "expr": "up"}`},
+			expectedTargets: []string{`{"datasource": {"type": "prometheus", "uid": "$datasource"}, "expr": "up"}`},
+		},
+		{
+			title:           "target with a datasource with a UID that is not a string keeps it",
+			panelDatasource: promDatasource,
+			targets:         []string{`{"datasource": {"type": "prometheus", "uid": 1}, "expr": "up"}`},
+			expectedTargets: []string{`{"datasource": {"type": "prometheus", "uid": 1}, "expr": "up"}`},
+		},
+		{
+			title:           "target of an expression keeps its datasource",
+			panelDatasource: promDatasource,
+			targets:         []string{`{"datasource": {"type": "__expr__", "uid": "__expr__"}, "expression": "$A * 2", "refId": "B", "type": "math"}`},
+			expectedTargets: []string{`{"datasource": {"type": "__expr__", "uid": "__expr__"}, "expression": "$A * 2", "refId": "B", "type": "math"}`},
 		},
 		{
 			title:           "target with its own datasource keeps it",
@@ -62,7 +83,6 @@ func TestInheritPanelDatasource(t *testing.T) {
 				`{"datasource": {"type": "loki", "uid": "logs"}, "expr": "{job=\"api\"}"}`,
 				`{"datasource": {"type": "prometheus", "uid": "$datasource"}, "expr": "up"}`,
 			},
-			expectedChanged: true,
 		},
 		{
 			title:           "target with the name of a datasource keeps it",
@@ -105,6 +125,18 @@ func TestInheritPanelDatasource(t *testing.T) {
 			targets:         []string{`{"expr": "up"}`},
 			expectedTargets: []string{`{"expr": "up"}`},
 		},
+		{
+			title:           "panel with a datasource with a UID that is not a string",
+			panelDatasource: `{"type": "prometheus", "uid": 1}`,
+			targets:         []string{`{"expr": "up"}`},
+			expectedTargets: []string{`{"expr": "up"}`},
+		},
+		{
+			title:           "panel with a datasource variable without type",
+			panelDatasource: `{"uid": "${ds}"}`,
+			targets:         []string{`{"expr": "up"}`},
+			expectedTargets: []string{`{"datasource": {"uid": "${ds}"}, "expr": "up"}`},
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.title, func(t *testing.T) {
@@ -116,8 +148,7 @@ func TestInheritPanelDatasource(t *testing.T) {
 			for _, target := range test.targets {
 				targets = append(targets, json.RawMessage(target))
 			}
-			changed := inheritPanelDatasource(targets, panelDatasource)
-			assert.Equal(t, test.expectedChanged, changed)
+			require.NoError(t, inheritPanelDatasource(targets, panelDatasource))
 			require.Len(t, targets, len(test.expectedTargets))
 			for i, expected := range test.expectedTargets {
 				assert.JSONEq(t, expected, string(targets[i]))
