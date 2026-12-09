@@ -145,12 +145,12 @@ func (m *completeMigration) migrateQueries(targets []json.RawMessage, result *da
 			continue
 		}
 		// If the migration failed, we try again with the prod migration instance.
-		matches := migrateQuery(m.mig.queries, target, result)
-		if matches == 1 {
+		prodMatches := migrateQuery(m.mig.queries, target, result)
+		if prodMatches == 1 {
 			continue
 		}
 		// The targets matched by several plugins are already logged by migrateQuery.
-		if devMatches == 0 && matches == 0 {
+		if devMatches == 0 && prodMatches == 0 {
 			if logrus.IsLevelEnabled(logrus.DebugLevel) {
 				logrus.Debugf("failed query migration: no plugins found matching target; target JSON: %s", target)
 			} else {

@@ -107,59 +107,88 @@ func TestMigrateQuery(t *testing.T) {
 }
 
 func TestMigrateQueries(t *testing.T) {
-	devScript := &build.Instance{}
+	target := json.RawMessage(`{"expr":"up"}`)
+	devScriptA := &build.Instance{}
+	devScriptB := &build.Instance{}
 	scriptA := &build.Instance{}
 	scriptB := &build.Instance{}
 	const noMatchWarning = "failed query migration: no plugins found matching target"
 	const ambiguousWarning = "ambiguous query migration: 2 plugins matched the same target"
+	// The plugins don't have the kind of the placeholder, so that the kind of the migrated queries is checked too.
+	migratedQuery := func(kind plugin.Kind, pluginKind string) dashboard.Query {
+		return dashboard.Query{Kind: string(kind), Spec: dashboard.QuerySpec{Plugin: plugin.Plugin{Kind: pluginKind}}}
+	}
+	placeholder := dashboard.Query{Kind: string(plugin.KindTimeSeriesQuery), Spec: dashboard.QuerySpec{Plugin: defaultQueryPlugin}}
 
 	tests := []struct {
 		name         string
+		debug        bool
 		devQueries   map[string]*queryInstance
 		queries      map[string]*queryInstance
 		matching     map[*build.Instance]string
-		wantPlugins  []plugin.Plugin
+		wantQueries  []dashboard.Query
 		wantWarnings []string
+		wantDebugs   []string
 	}{
 		{
 			name:        "no plugin in development - the target is migrated by a plugin without warning",
 			devQueries:  map[string]*queryInstance{},
-			queries:     map[string]*queryInstance{"PluginA": {instance: scriptA, kind: plugin.KindTimeSeriesQuery}},
+			queries:     map[string]*queryInstance{"PluginA": {instance: scriptA, kind: plugin.KindLogQuery}},
 			matching:    map[*build.Instance]string{scriptA: "PluginA"},
-			wantPlugins: []plugin.Plugin{{Kind: "PluginA"}},
+			wantQueries: []dashboard.Query{migratedQuery(plugin.KindLogQuery, "PluginA")},
 		},
 		{
 			name:        "the plugin in development is used first",
-			devQueries:  map[string]*queryInstance{"DevPlugin": {instance: devScript, kind: plugin.KindTimeSeriesQuery}},
-			queries:     map[string]*queryInstance{"PluginA": {instance: scriptA, kind: plugin.KindTimeSeriesQuery}},
-			matching:    map[*build.Instance]string{devScript: "DevPlugin", scriptA: "PluginA"},
-			wantPlugins: []plugin.Plugin{{Kind: "DevPlugin"}},
+			devQueries:  map[string]*queryInstance{"DevPluginA": {instance: devScriptA, kind: plugin.KindTraceQuery}},
+			queries:     map[string]*queryInstance{"PluginA": {instance: scriptA, kind: plugin.KindLogQuery}},
+			matching:    map[*build.Instance]string{devScriptA: "DevPluginA", scriptA: "PluginA"},
+			wantQueries: []dashboard.Query{migratedQuery(plugin.KindTraceQuery, "DevPluginA")},
 		},
 		{
 			name:        "the plugin in development doesn't match - the target is migrated by a plugin without warning",
-			devQueries:  map[string]*queryInstance{"DevPlugin": {instance: devScript, kind: plugin.KindTimeSeriesQuery}},
-			queries:     map[string]*queryInstance{"PluginA": {instance: scriptA, kind: plugin.KindTimeSeriesQuery}},
+			devQueries:  map[string]*queryInstance{"DevPluginA": {instance: devScriptA, kind: plugin.KindTraceQuery}},
+			queries:     map[string]*queryInstance{"PluginA": {instance: scriptA, kind: plugin.KindLogQuery}},
 			matching:    map[*build.Instance]string{scriptA: "PluginA"},
-			wantPlugins: []plugin.Plugin{{Kind: "PluginA"}},
+			wantQueries: []dashboard.Query{migratedQuery(plugin.KindLogQuery, "PluginA")},
 		},
 		{
 			name:         "no plugin matches - the placeholder is used with a single warning",
-			devQueries:   map[string]*queryInstance{"DevPlugin": {instance: devScript, kind: plugin.KindTimeSeriesQuery}},
-			queries:      map[string]*queryInstance{"PluginA": {instance: scriptA, kind: plugin.KindTimeSeriesQuery}},
+			devQueries:   map[string]*queryInstance{"DevPluginA": {instance: devScriptA, kind: plugin.KindTraceQuery}},
+			queries:      map[string]*queryInstance{"PluginA": {instance: scriptA, kind: plugin.KindLogQuery}},
 			matching:     map[*build.Instance]string{},
-			wantPlugins:  []plugin.Plugin{defaultQueryPlugin},
+			wantQueries:  []dashboard.Query{placeholder},
 			wantWarnings: []string{noMatchWarning},
 		},
 		{
 			name:       "several plugins match - the placeholder is used with the warning about the ambiguity only",
 			devQueries: map[string]*queryInstance{},
 			queries: map[string]*queryInstance{
-				"PluginA": {instance: scriptA, kind: plugin.KindTimeSeriesQuery},
-				"PluginB": {instance: scriptB, kind: plugin.KindTimeSeriesQuery},
+				"PluginA": {instance: scriptA, kind: plugin.KindLogQuery},
+				"PluginB": {instance: scriptB, kind: plugin.KindLogQuery},
 			},
 			matching:     map[*build.Instance]string{scriptA: "PluginA", scriptB: "PluginB"},
-			wantPlugins:  []plugin.Plugin{defaultQueryPlugin},
+			wantQueries:  []dashboard.Query{placeholder},
 			wantWarnings: []string{ambiguousWarning},
+		},
+		{
+			name: "several plugins in development match and no other plugin does - the placeholder is used with the warning about the ambiguity only",
+			devQueries: map[string]*queryInstance{
+				"DevPluginA": {instance: devScriptA, kind: plugin.KindTraceQuery},
+				"DevPluginB": {instance: devScriptB, kind: plugin.KindTraceQuery},
+			},
+			queries:      map[string]*queryInstance{"PluginA": {instance: scriptA, kind: plugin.KindLogQuery}},
+			matching:     map[*build.Instance]string{devScriptA: "DevPluginA", devScriptB: "DevPluginB"},
+			wantQueries:  []dashboard.Query{placeholder},
+			wantWarnings: []string{ambiguousWarning},
+		},
+		{
+			name:        "no plugin matches with the debug level - the placeholder is used with a single debug message including the target",
+			debug:       true,
+			devQueries:  map[string]*queryInstance{"DevPluginA": {instance: devScriptA, kind: plugin.KindTraceQuery}},
+			queries:     map[string]*queryInstance{"PluginA": {instance: scriptA, kind: plugin.KindLogQuery}},
+			matching:    map[*build.Instance]string{},
+			wantQueries: []dashboard.Query{placeholder},
+			wantDebugs:  []string{noMatchWarning + "; target JSON: " + string(target)},
 		},
 	}
 
@@ -174,7 +203,11 @@ func TestMigrateQueries(t *testing.T) {
 			}
 			t.Cleanup(func() { executeQueryScript = ExecuteQueryScript })
 			level := logrus.GetLevel()
-			logrus.SetLevel(logrus.InfoLevel)
+			if tc.debug {
+				logrus.SetLevel(logrus.DebugLevel)
+			} else {
+				logrus.SetLevel(logrus.InfoLevel)
+			}
 			origHooks := logrus.StandardLogger().ReplaceHooks(make(logrus.LevelHooks))
 			t.Cleanup(func() {
 				logrus.StandardLogger().ReplaceHooks(origHooks)
@@ -184,21 +217,25 @@ func TestMigrateQueries(t *testing.T) {
 
 			m := &completeMigration{mig: &mig{queries: tc.queries}, devMig: &mig{queries: tc.devQueries}}
 			result := &dashboard.Panel{}
-			m.migrateQueries([]json.RawMessage{json.RawMessage(`{"expr":"up"}`)}, result)
+			m.migrateQueries([]json.RawMessage{target}, result)
 
-			require.Len(t, result.Spec.Queries, len(tc.wantPlugins))
-			for i, wantPlugin := range tc.wantPlugins {
-				assert.Equal(t, wantPlugin, result.Spec.Queries[i].Spec.Plugin)
-			}
-			var warnings []string
+			assert.Equal(t, tc.wantQueries, result.Spec.Queries)
+			var warnings, debugs []string
 			for _, entry := range hook.AllEntries() {
-				if entry.Level == logrus.WarnLevel {
+				switch entry.Level {
+				case logrus.WarnLevel:
 					warnings = append(warnings, entry.Message)
+				case logrus.DebugLevel:
+					debugs = append(debugs, entry.Message)
 				}
 			}
 			require.Len(t, warnings, len(tc.wantWarnings))
 			for i, wantWarning := range tc.wantWarnings {
 				assert.Contains(t, warnings[i], wantWarning)
+			}
+			require.Len(t, debugs, len(tc.wantDebugs))
+			for i, wantDebug := range tc.wantDebugs {
+				assert.Contains(t, debugs[i], wantDebug)
 			}
 		})
 	}
