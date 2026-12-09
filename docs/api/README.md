@@ -5,6 +5,9 @@ This section will give you insights into every resource supported by the Perses 
 On the different documentations, you will find the definition of each resource in the yaml format.
 Brackets indicate that a parameter is optional.
 
+The API reads the request bodies in JSON: send them with the header `Content-Type: application/json`. A request with an
+XML body (`application/xml` or `text/xml`) is refused.
+
 Generic placeholders are defined as follows:
 
 - `<boolean>`: a boolean that can take the values `true` or `false`

@@ -131,6 +131,8 @@ func New(conf config.Config, enablePprof bool, registry *prometheus.Registry, ba
 		WithDefaultLogrusBuilder().
 		HTTPServerBuilder().
 		ActivatePprof(enablePprof).
+		// The API refuses the XML bodies: see binder.
+		Binder(&binder{}).
 		APIRegistration(persesAPI).
 		GzipSkipper(func(c *echo.Context) bool {
 			// let's skip the gzip compression when using the proxy and rely on the datasource behind.
