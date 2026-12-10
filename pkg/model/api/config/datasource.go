@@ -96,6 +96,24 @@ type HTTPProxyConfig struct {
 	// so letting the users increase it freely would expose Perses to resource exhaustion.
 	// Default: the value of DefaultTimeout
 	MaxTimeout common.Duration `json:"max_timeout,omitempty" yaml:"max_timeout,omitempty"`
+	// SigV4 contains the settings of the datasources authenticated with a secret of kind sigv4.
+	SigV4 SigV4ProxyConfig `json:"sigv4,omitzero" yaml:"sigv4,omitempty"`
+}
+
+// DefaultSigV4MaxBodyBytes is the default value of SigV4ProxyConfig.MaxBodyBytes (4 MiB).
+const DefaultSigV4MaxBodyBytes int64 = 4 << 20
+
+// SigV4ProxyConfig contains the settings of the AWS Signature Version 4 authentication of the HTTP proxy.
+type SigV4ProxyConfig struct {
+	// AllowDefaultCredentials lets a sigv4 secret without access key sign the requests with the AWS identity of the
+	// Perses server (default credential chain, including to assume a role).
+	// Every user able to create a secret and a datasource can then use this identity: enable it only when it is intended.
+	// Default: false
+	AllowDefaultCredentials bool `json:"allow_default_credentials" yaml:"allow_default_credentials"`
+	// MaxBodyBytes is the largest request body a sigv4 datasource accepts.
+	// The body is read in memory to be hashed, so a larger request is refused with a 413.
+	// Default: 4194304 (4 MiB)
+	MaxBodyBytes int64 `json:"max_body_bytes,omitempty" yaml:"max_body_bytes,omitempty"`
 }
 
 func (c *HTTPProxyConfig) Verify() error {
@@ -120,6 +138,12 @@ func (c *HTTPProxyConfig) Verify() error {
 	}
 	if c.MaxIdleConnsPerHost == 0 {
 		c.MaxIdleConnsPerHost = DefaultHTTPProxyMaxIdleConnsPerHost
+	}
+	if c.SigV4.MaxBodyBytes < 0 {
+		return fmt.Errorf("datasource.proxy.http.sigv4.max_body_bytes cannot be negative")
+	}
+	if c.SigV4.MaxBodyBytes == 0 {
+		c.SigV4.MaxBodyBytes = DefaultSigV4MaxBodyBytes
 	}
 	if c.DefaultTimeout < 0 {
 		return fmt.Errorf("datasource.proxy.http.default_timeout cannot be negative")

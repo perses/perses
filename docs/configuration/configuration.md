@@ -960,6 +960,18 @@ default_timeout: <duration> | default = 30s # Optional
 # which can be abused to exhaust the resources of the Perses server.
 # It must be greater than or equal to default_timeout.
 max_timeout: <duration> | default = default_timeout # Optional
+
+# Settings of the datasources authenticated with a secret of kind sigv4 (AWS Signature Version 4).
+sigv4: # Optional
+  # When true, a sigv4 secret without accessKey signs the requests with the AWS identity of the Perses server
+  # (default AWS credential chain, including to assume the roleArn of the secret).
+  # Be careful: every user able to create a secret and a datasource can then act with this identity.
+  # When false, such a datasource is refused with a 403.
+  allow_default_credentials: <boolean> | default = false # Optional
+
+  # The largest request body, in bytes, a sigv4 datasource accepts.
+  # The body is read in memory to be hashed, so a request over the limit is refused with a 413.
+  max_body_bytes: <int> | default = 4194304 # Optional
 ```
 
 #### GlobalDatasourceDiscovery config
