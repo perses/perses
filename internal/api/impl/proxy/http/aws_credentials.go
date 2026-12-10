@@ -73,7 +73,18 @@ func hashAWSCredentialsSettings(settings awsCredentialsSettings) ([sha256.Size]b
 //
 // httpClient is shared by the providers so they don't each get their own connection pool. It can be nil.
 func newAWSCredentialsProvider(ctx context.Context, s awsCredentialsSettings, httpClient aws.HTTPClient) (aws.CredentialsProvider, error) {
-	opts := []func(*config.LoadOptions) error{config.WithRegion(s.Region)}
+	opts := []func(*config.LoadOptions) error{
+		config.WithRegion(s.Region),
+		// LoadDefaultConfig wraps the credentials in its own aws.CredentialsCache, whose expiry window is 0 for most sources
+		// (web identity, instance role, SSO...). Without this, the outer cache (below) would refresh early, but the inner one
+		// would return the same credentials until they really expire. Container credentials keep the larger window of the SDK.
+		config.WithCredentialsCacheOptions(func(o *aws.CredentialsCacheOptions) {
+			o.ExpiryWindow = max(o.ExpiryWindow, awsCredentialsExpiryWindow)
+			if o.ExpiryWindowJitterFrac == 0 {
+				o.ExpiryWindowJitterFrac = awsCredentialsExpiryWindowJitter
+			}
+		}),
+	}
 	if httpClient != nil {
 		opts = append(opts, config.WithHTTPClient(httpClient))
 	}

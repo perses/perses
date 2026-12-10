@@ -19,6 +19,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -333,6 +335,33 @@ func TestNewAWSCredentialsProvider_assumeRole(t *testing.T) {
 		require.Error(t, err)
 		assert.EqualValues(t, 1, calls.Load())
 	})
+}
+
+func TestNewAWSCredentialsProvider_defaultChainExpiryWindow(t *testing.T) {
+	setAWSIsolatedEnv(t)
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Content-Type", "text/xml")
+		// The credentials expire in 20 s: they are inside the expiry window (30 s) as soon as they are retrieved.
+		_, _ = fmt.Fprintf(w, `<AssumeRoleWithWebIdentityResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/"><AssumeRoleWithWebIdentityResult><Credentials><AccessKeyId>ASIAWEBID</AccessKeyId><SecretAccessKey>websecret</SecretAccessKey><SessionToken>webtoken</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleWithWebIdentityResult><ResponseMetadata><RequestId>req-1</RequestId></ResponseMetadata></AssumeRoleWithWebIdentityResponse>`,
+			time.Now().Add(20*time.Second).UTC().Format(time.RFC3339))
+	}))
+	t.Cleanup(server.Close)
+	tokenFile := filepath.Join(t.TempDir(), "token")
+	require.NoError(t, os.WriteFile(tokenFile, []byte("token"), 0o600))
+	t.Setenv("AWS_WEB_IDENTITY_TOKEN_FILE", tokenFile)
+	t.Setenv("AWS_ROLE_ARN", "arn:aws:iam::123456789012:role/web")
+	t.Setenv("AWS_ENDPOINT_URL_STS", server.URL)
+
+	p, err := newAWSCredentialsProvider(context.Background(), awsCredentialsSettings{Region: "us-east-1"}, nil)
+	require.NoError(t, err)
+	creds, err := p.Retrieve(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, "ASIAWEBID", creds.AccessKeyID)
+	_, err = p.Retrieve(context.Background())
+	require.NoError(t, err)
+	assert.EqualValues(t, 2, calls.Load())
 }
 
 func TestHashAWSCredentialsSettings(t *testing.T) {
