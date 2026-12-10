@@ -15,6 +15,7 @@ package proxy
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -30,6 +31,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/labstack/echo/v5"
 	"github.com/perses/perses/internal/api/authorization"
 	"github.com/perses/perses/internal/api/crypto"
@@ -82,13 +84,21 @@ const (
 	benchDatasource = "prom-auth"
 	// benchDatasourceNoSecret is the name of the project datasource without secret.
 	benchDatasourceNoSecret = "prom"
+	// benchDatasourceSigV4 is the name of the project datasource using the secret of kind sigv4.
+	benchDatasourceSigV4 = "prom-sigv4"
+	benchSigV4SecretName = "bench-sigv4"
+	benchSigV4Region     = "eu-west-3"
+	benchSigV4Service    = "aps"
+	benchSigV4AccessKey  = "AKIDBENCH"
+	benchSigV4SecretKey  = "bench-secret-key"
 )
 
 // benchDatasourceSpec returns the spec of a Prometheus datasource, as stored or sent by the UI.
-func benchDatasourceSpec(url string, withSecret bool) string {
+// secret is the name of its secret, or empty for a datasource without secret.
+func benchDatasourceSpec(url string, secret string) string {
 	secretField := ""
-	if withSecret {
-		secretField = fmt.Sprintf(`,"secret":%q`, benchSecretName)
+	if len(secret) > 0 {
+		secretField = fmt.Sprintf(`,"secret":%q`, secret)
 	}
 	return fmt.Sprintf(`{"default":false,"plugin":{"kind":"PrometheusDatasource","spec":{"proxy":{"kind":"HTTPProxy","spec":{`+
 		`"url":%q,"allowedEndpoints":%s,"headers":{"X-Scope-OrgID":"bench","X-Bench":"true"}%s}}}}}`,
@@ -183,13 +193,25 @@ type benchDatasourceServer struct {
 	authorization string
 	// newConnections counts the connections opened by the proxy to the datasource.
 	newConnections atomic.Int64
+	// keepRequests makes the server keep the last request and its body, to verify them in the tests. The benchmarks
+	// don't set it, so the server doesn't spend time and memory keeping them.
+	keepRequests atomic.Bool
+	request      *http.Request
+	body         []byte
 }
 
 func newBenchDatasourceServer(tb testing.TB, keepAlive bool) *benchDatasourceServer {
 	tb.Helper()
 	s := &benchDatasourceServer{}
 	s.Server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.Copy(io.Discard, r.Body)
+		if s.keepRequests.Load() {
+			body, _ := io.ReadAll(r.Body)
+			s.mutex.Lock()
+			s.request, s.body = r.Clone(context.Background()), body
+			s.mutex.Unlock()
+		} else {
+			_, _ = io.Copy(io.Discard, r.Body)
+		}
 		s.mutex.Lock()
 		s.path = r.URL.Path
 		s.authorization = r.Header.Get("Authorization")
@@ -229,6 +251,13 @@ func (s *benchDatasourceServer) lastAuthorization() string {
 	return s.authorization
 }
 
+// lastRequest returns the last request received and its body, when keepRequests is set.
+func (s *benchDatasourceServer) lastRequest() (*http.Request, []byte) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	return s.request, s.body
+}
+
 // benchResponseWriter keeps the status and the size of the response, without buffering the body like
 // httptest.ResponseRecorder does: buffering 1MiB would be measured as a cost of the proxy.
 type benchResponseWriter struct {
@@ -265,6 +294,7 @@ const (
 	benchGlobalRoute
 	benchDashboardRoute
 	benchUnsavedRoute
+	benchProjectSigV4Route
 )
 
 type benchQuery int
@@ -291,10 +321,29 @@ var benchCases = []benchCase{
 	{name: "global/secret/get-query", route: benchGlobalRoute, query: benchGetQuery},
 	{name: "dashboard/secret/get-query", route: benchDashboardRoute, query: benchGetQuery},
 	{name: "unsaved/secret/post-query", route: benchUnsavedRoute, query: benchGetQuery},
+	// The SigV4 cases come last, so the cases before are measured in the same conditions as before they were added.
+	{name: "project/sigv4/get-query", route: benchProjectSigV4Route, query: benchGetQuery},
+	{name: "project/sigv4/post-query-range", route: benchProjectSigV4Route, query: benchPostQueryRange},
 }
 
-func (c benchCase) withSecret() bool {
-	return c.route != benchProjectNoSecretRoute
+// benchAuth is the authentication of the requests sent to the datasource.
+type benchAuth int
+
+const (
+	benchNoAuth benchAuth = iota
+	benchBasicAuth
+	benchSigV4Auth
+)
+
+func (c benchCase) auth() benchAuth {
+	switch c.route {
+	case benchProjectNoSecretRoute:
+		return benchNoAuth
+	case benchProjectSigV4Route:
+		return benchSigV4Auth
+	default:
+		return benchBasicAuth
+	}
 }
 
 func (c benchCase) wantPath() string {
@@ -362,7 +411,7 @@ func benchDashboardJSON(tb testing.TB, datasourceURL string) []byte {
 		"metadata": v1.NewProjectMetadata(benchProject, benchDashboard),
 		"spec": map[string]any{
 			"display":     map[string]any{"name": "Node exporter"},
-			"datasources": map[string]any{benchDatasource: json.RawMessage(benchDatasourceSpec(datasourceURL, true))},
+			"datasources": map[string]any{benchDatasource: json.RawMessage(benchDatasourceSpec(datasourceURL, benchSecretName))},
 			"panels":      panels,
 			"layouts": []any{map[string]any{"kind": "Grid", "spec": map[string]any{
 				"display": map[string]any{"title": "Filesystems", "collapse": map[string]any{"open": true}},
@@ -412,10 +461,15 @@ func newProxyBench(tb testing.TB, c benchCase) *proxyBench {
 
 	secretSpec := v1.SecretSpec{BasicAuth: &secretModel.BasicAuth{Username: "perses", Password: "a-password"}}
 	require.NoError(tb, cryptoService.Encrypt(&secretSpec))
+	sigV4SecretSpec := v1.SecretSpec{SigV4: &secretModel.SigV4{
+		Region: benchSigV4Region, ServiceName: benchSigV4Service, AccessKey: benchSigV4AccessKey, SecretKey: benchSigV4SecretKey,
+	}}
+	require.NoError(tb, cryptoService.Encrypt(&sigV4SecretSpec))
 
-	var spec, specNoSecret v1.Datasource
-	require.NoError(tb, json.Unmarshal([]byte(benchDatasourceSpec(server.URL, true)), &spec.Spec))
-	require.NoError(tb, json.Unmarshal([]byte(benchDatasourceSpec(server.URL, false)), &specNoSecret.Spec))
+	var spec, specNoSecret, specSigV4 v1.Datasource
+	require.NoError(tb, json.Unmarshal([]byte(benchDatasourceSpec(server.URL, benchSecretName)), &spec.Spec))
+	require.NoError(tb, json.Unmarshal([]byte(benchDatasourceSpec(server.URL, "")), &specNoSecret.Spec))
+	require.NoError(tb, json.Unmarshal([]byte(benchDatasourceSpec(server.URL, benchSigV4SecretName)), &specSigV4.Spec))
 
 	datasources, globalDatasources, dashboards, secrets, globalSecrets := benchStore{}, benchStore{}, benchStore{}, benchStore{}, benchStore{}
 	datasources.put(tb, benchProject+"/"+benchDatasource, &v1.Datasource{
@@ -424,12 +478,18 @@ func newProxyBench(tb testing.TB, c benchCase) *proxyBench {
 	datasources.put(tb, benchProject+"/"+benchDatasourceNoSecret, &v1.Datasource{
 		Kind: v1.KindDatasource, Metadata: *v1.NewProjectMetadata(benchProject, benchDatasourceNoSecret), Spec: specNoSecret.Spec,
 	})
+	datasources.put(tb, benchProject+"/"+benchDatasourceSigV4, &v1.Datasource{
+		Kind: v1.KindDatasource, Metadata: *v1.NewProjectMetadata(benchProject, benchDatasourceSigV4), Spec: specSigV4.Spec,
+	})
 	globalDatasources.put(tb, benchDatasource, &v1.GlobalDatasource{
 		Kind: v1.KindGlobalDatasource, Metadata: *v1.NewMetadata(benchDatasource), Spec: spec.Spec,
 	})
 	dashboards[benchProject+"/"+benchDashboard] = benchDashboardJSON(tb, server.URL)
 	secrets.put(tb, benchProject+"/"+benchSecretName, &v1.Secret{
 		Kind: v1.KindSecret, Metadata: *v1.NewProjectMetadata(benchProject, benchSecretName), Spec: secretSpec,
+	})
+	secrets.put(tb, benchProject+"/"+benchSigV4SecretName, &v1.Secret{
+		Kind: v1.KindSecret, Metadata: *v1.NewProjectMetadata(benchProject, benchSigV4SecretName), Spec: sigV4SecretSpec,
 	})
 	globalSecrets.put(tb, benchSecretName, &v1.GlobalSecret{
 		Kind: v1.KindGlobalSecret, Metadata: *v1.NewMetadata(benchSecretName), Spec: secretSpec,
@@ -469,6 +529,8 @@ func benchRequestFunc(tb testing.TB, c benchCase, unsavedSpec datasourceSpec.Spe
 		target = fmt.Sprintf("/proxy/projects/%s/datasources/%s%s", benchProject, benchDatasourceNoSecret, path)
 	case benchProjectRoute:
 		target = fmt.Sprintf("/proxy/projects/%s/datasources/%s%s", benchProject, benchDatasource, path)
+	case benchProjectSigV4Route:
+		target = fmt.Sprintf("/proxy/projects/%s/datasources/%s%s", benchProject, benchDatasourceSigV4, path)
 	case benchGlobalRoute:
 		target = fmt.Sprintf("/proxy/globaldatasources/%s%s", benchDatasource, path)
 	case benchDashboardRoute:
@@ -586,17 +648,25 @@ func TestProxyBench_cases(t *testing.T) {
 	for _, c := range benchCases {
 		t.Run(c.name, func(t *testing.T) {
 			bench := newProxyBench(t, c)
+			bench.datasource.keepRequests.Store(true)
 			w := bench.serve()
 			require.Equal(t, http.StatusOK, w.status)
 			assert.Equal(t, c.wantPath(), bench.datasource.lastPath())
 			assert.Equal(t, c.wantResponseSize(), w.written)
-			if c.withSecret() {
+			switch c.auth() {
+			case benchNoAuth:
+				assert.Empty(t, bench.datasource.lastAuthorization())
+			case benchBasicAuth:
 				// The exact value proves the secret was decrypted with the right key: decrypting with a wrong key or
 				// skipping the decryption still produces a Basic header, with a wrong password.
 				wantAuthorization := "Basic " + base64.StdEncoding.EncodeToString([]byte("perses:a-password"))
 				assert.Equal(t, wantAuthorization, bench.datasource.lastAuthorization())
-			} else {
-				assert.Empty(t, bench.datasource.lastAuthorization())
+			case benchSigV4Auth:
+				// A valid signature proves the secret key was decrypted with the right key, and the body hashed.
+				request, body := bench.datasource.lastRequest()
+				require.NotNil(t, request)
+				proxytest.RequireValidSigV4(t, request, body,
+					aws.Credentials{AccessKeyID: benchSigV4AccessKey, SecretAccessKey: benchSigV4SecretKey}, benchSigV4Service, benchSigV4Region)
 			}
 		})
 	}
