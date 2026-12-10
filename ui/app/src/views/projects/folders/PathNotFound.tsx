@@ -42,7 +42,7 @@ export const PathNotFound = ({ path, parentName, parentUrl }: PathNotFoundProps)
         Path not found
       </Typography>
       <Typography color="text.secondary">
-        {parentName} has no folder named "{missingName}".
+        {parentName} has no folder named &quot;{missingName}&quot;.
       </Typography>
 
       <Button component={Link} to={parentUrl} variant="outlined">

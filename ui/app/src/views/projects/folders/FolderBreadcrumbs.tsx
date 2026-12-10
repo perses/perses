@@ -12,8 +12,6 @@
 // limitations under the License.
 
 import type { FolderItem } from '@perses-dev/client';
-import { getResourceDisplayName } from '@perses-dev/components';
-import ArchiveIcon from 'mdi-material-ui/Archive';
 import FolderOutlinedIcon from 'mdi-material-ui/FolderOutline';
 import type { ReactElement } from 'react';
 
@@ -24,7 +22,6 @@ import {
   StackCrumb,
   TitleCrumb,
 } from '../../../components/breadcrumbs/breadcrumbs';
-import { useProject } from '../../../model/project-client';
 import { getFolderUrl } from './folderPathUtil';
 import { ProjectCrumb } from './ProjectCrumb';
 

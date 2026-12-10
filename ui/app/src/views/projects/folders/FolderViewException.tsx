@@ -17,7 +17,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { Link } from 'react-router-dom';
 
-import { Breadcrumbs, HomeLinkCrumb, LinkCrumb } from '../../../components/breadcrumbs/breadcrumbs';
+import { Breadcrumbs, HomeLinkCrumb } from '../../../components/breadcrumbs/breadcrumbs';
 import PageHeader from '../../../components/page-header/PageHeader';
 import { ProjectCrumb } from './ProjectCrumb';
 

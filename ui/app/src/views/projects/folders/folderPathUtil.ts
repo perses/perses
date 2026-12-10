@@ -79,5 +79,6 @@ export const parseFolderPath = (pathname: string): { nestedPath: string; encoded
 
   return {
     nestedPath,
+    encodedName: nestedPath.split('/').findLast(Boolean),
   };
 };

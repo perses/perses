@@ -82,7 +82,7 @@ export const FolderTreeItems = ({
 }: FolderTreeItemsProps): ReactNode => {
   const seen = new Map<string, number>();
   return (
-    <Box component="ul" role="list" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+    <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
       {items
         .filter((item) => item.kind === 'Folder')
         .toSorted(compareFolderItems)
@@ -195,7 +195,7 @@ export const FolderTree = ({
   const rootName = folder.spec.display?.name ?? folder.metadata.name;
 
   return (
-    <Box component="ul" role="list" sx={{ width: '100%', minWidth: 0, listStyle: 'none', m: 0, p: 0 }}>
+    <Box component="ul" sx={{ width: '100%', minWidth: 0, listStyle: 'none', m: 0, p: 0 }}>
       <Box component="li">
         <Stack direction="row" alignItems="center" spacing={STACK_SPACING}>
           <Box sx={{ width: CHEVRON_SIZE, flexShrink: 0 }} />
