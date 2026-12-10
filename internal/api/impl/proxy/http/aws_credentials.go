@@ -78,8 +78,9 @@ func hashAWSCredentialsSettings(settings awsCredentialsSettings) [sha256.Size]by
 	return sum
 }
 
-// newAWSCredentialsProvider builds the credentials provider of the settings. It doesn't call AWS:
-// the credentials are retrieved lazily, and the failures and the refreshes are handled by the returned provider.
+// newAWSCredentialsProvider builds the credentials provider of the settings. It doesn't retrieve the credentials:
+// they are retrieved lazily, and the failures and the refreshes are handled by the returned provider. Loading the AWS
+// config can still query the instance metadata service, with AWS_DEFAULTS_MODE=auto.
 //   - With an access key and without role ARN, the static key is used as is. The AWS config of the server
 //     (AWS_PROFILE, shared config files...) is not loaded, so it cannot make the datasource fail.
 //   - Without access key, the default chain of the AWS SDK is used (environment, shared config files, web identity, instance role...).
@@ -206,6 +207,8 @@ type AWSCredentialsCache struct {
 	// builds shares the build of a provider between the concurrent requests missing the same entry (see get).
 	builds    singleflight.Group
 	lastSweep time.Time
+	// newProvider builds the provider of an entry (newAWSCredentialsProvider). It is overridable for testing purpose.
+	newProvider func(ctx context.Context, settings awsCredentialsSettings, httpClient aws.HTTPClient) (aws.CredentialsProvider, error)
 	// now is overridable for testing purpose.
 	now func() time.Time
 }
@@ -214,24 +217,31 @@ type AWSCredentialsCache struct {
 // It is meant to be shared by all the proxies for the lifetime of the server.
 func NewAWSCredentialsCache() *AWSCredentialsCache {
 	return &AWSCredentialsCache{
-		entries:    make(map[string]*awsCredentialsEntry),
-		httpClient: awshttp.NewBuildableClient().WithTimeout(awsCredentialsRetrievalTimeout),
-		now:        time.Now,
+		entries:     make(map[string]*awsCredentialsEntry),
+		httpClient:  awshttp.NewBuildableClient().WithTimeout(awsCredentialsRetrievalTimeout),
+		newProvider: newAWSCredentialsProvider,
+		now:         time.Now,
 	}
 }
 
-// get returns the provider cached for the given key if it has been built from the same settings (configHash).
-// Otherwise, it builds a new one with the given function, which replaces the entry of the key.
-// The errors of the build function are not cached.
+// get returns the provider cached for the given key if it has been built from the same settings.
+// Otherwise, it builds a new one, which replaces the entry of the key. The build errors are not cached.
+func (c *AWSCredentialsCache) get(ctx context.Context, key string, settings awsCredentialsSettings) (aws.CredentialsProvider, error) {
+	configHash := hashAWSCredentialsSettings(settings)
+	if p := c.lookup(key, configHash); p != nil {
+		return p, nil
+	}
+	// The build is in its own function: the closure it shares (see build) costs nothing to the requests finding their entry.
+	return c.build(ctx, key, configHash, settings)
+}
+
+// build builds the provider of an entry missing from the cache, and stores it.
 //
 // The concurrent requests missing the same entry share one build: loading the AWS config reads the shared config files
 // of the AWS SDK and, with AWS_DEFAULTS_MODE=auto, queries the instance metadata service. The build is done outside the
 // lock, so it doesn't block the requests of the other secrets. It doesn't depend on the request that started it, so it
 // doesn't fail for the other requests when this one is canceled: awsCredentialsRetrievalTimeout bounds it instead.
-func (c *AWSCredentialsCache) get(ctx context.Context, key string, configHash [sha256.Size]byte, build func(ctx context.Context) (aws.CredentialsProvider, error)) (aws.CredentialsProvider, error) {
-	if p := c.lookup(key, configHash); p != nil {
-		return p, nil
-	}
+func (c *AWSCredentialsCache) build(ctx context.Context, key string, configHash [sha256.Size]byte, settings awsCredentialsSettings) (aws.CredentialsProvider, error) {
 	// The hash has a fixed length: the flight key is unambiguous.
 	flight := c.builds.DoChan(key+string(configHash[:]), func() (any, error) {
 		// A build sharing this flight key may have been stored since the lookup of this request.
@@ -240,7 +250,7 @@ func (c *AWSCredentialsCache) get(ctx context.Context, key string, configHash [s
 		}
 		buildCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), awsCredentialsRetrievalTimeout)
 		defer cancel()
-		p, err := build(buildCtx)
+		p, err := c.newProvider(buildCtx, settings, c.httpClient)
 		if err != nil {
 			return nil, err
 		}

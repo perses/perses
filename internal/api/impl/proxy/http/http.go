@@ -535,19 +535,15 @@ func (h *Proxy) wrapSigV4(ctx context.Context, next http.RoundTripper) (http.Rou
 		}
 		settings.SecretKey = secretKey
 	}
-	var httpClient aws.HTTPClient
-	if h.AWSCredentials != nil {
-		httpClient = h.AWSCredentials.httpClient
-	}
-	build := func(ctx context.Context) (aws.CredentialsProvider, error) {
-		return newAWSCredentialsProvider(ctx, settings, httpClient)
-	}
 	var provider aws.CredentialsProvider
 	var err error
-	if h.AWSCredentials == nil || len(h.CredentialsKey) == 0 {
-		provider, err = build(ctx)
-	} else {
-		provider, err = h.AWSCredentials.get(ctx, h.CredentialsKey, hashAWSCredentialsSettings(settings), build)
+	switch {
+	case h.AWSCredentials == nil:
+		provider, err = newAWSCredentialsProvider(ctx, settings, nil)
+	case len(h.CredentialsKey) == 0:
+		provider, err = newAWSCredentialsProvider(ctx, settings, h.AWSCredentials.httpClient)
+	default:
+		provider, err = h.AWSCredentials.get(ctx, h.CredentialsKey, settings)
 	}
 	if err != nil {
 		h.logPolicyEvent(h.logWithDefaultEntry().WithError(err), "unable to build the AWS credentials provider")
