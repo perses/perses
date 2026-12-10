@@ -54,7 +54,7 @@ export interface TagColor {
 
 export function tagColors(name: string): TagColor {
   const hash = djb2(name.toLowerCase());
-  const background = TAG_COLORS[Math.abs(hash % TAG_COLORS.length)] ?? TAG_COLORS[0];
+  const background = TAG_COLORS[Math.abs(hash % TAG_COLORS.length)] ?? '#D32D20';
   return { background, text: textOn(background) };
 }
 
