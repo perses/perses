@@ -1,0 +1,494 @@
+// Copyright The Perses Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package proxy
+
+import (
+	"bytes"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/labstack/echo/v5"
+	"github.com/perses/perses/internal/api/authorization"
+	"github.com/perses/perses/internal/api/crypto"
+	"github.com/perses/perses/internal/api/impl/proxy/proxytest"
+	"github.com/perses/perses/internal/api/interface/v1/dashboard"
+	"github.com/perses/perses/internal/api/interface/v1/datasource"
+	"github.com/perses/perses/internal/api/interface/v1/globaldatasource"
+	"github.com/perses/perses/internal/api/interface/v1/globalsecret"
+	"github.com/perses/perses/internal/api/interface/v1/secret"
+	"github.com/perses/perses/internal/api/route"
+	"github.com/perses/perses/internal/api/secretfile"
+	"github.com/perses/perses/pkg/model/api/config"
+	v1 "github.com/perses/perses/pkg/model/api/v1"
+	"github.com/perses/perses/pkg/model/api/v1/role"
+	secretModel "github.com/perses/perses/pkg/model/api/v1/secret"
+	datasourceSpec "github.com/perses/spec/go/datasource"
+	"github.com/sirupsen/logrus"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// benchResponse is ~2KB, the order of magnitude of a small Prometheus query response.
+var benchResponse = []byte(`{"status":"success","data":{"resultType":"vector","result":[` +
+	strings.Repeat(`{"metric":{"__name__":"up","job":"prometheus"},"value":[1700000000,"1"]},`, 25) + `{}]}}`)
+
+// benchLargeResponse is the response of the path /large: 1MiB, like a large range query.
+var benchLargeResponse = bytes.Repeat([]byte("0"), 1<<20)
+
+// benchQueryRangeBody is a ~1KB form body, like a range query sent by the Prometheus plugin.
+var benchQueryRangeBody = "query=" + strings.Repeat("sum(rate(http_requests_total{job%3D%22api%22}[5m]))%2B", 18) + "&start=1700000000&end=1700003600&step=15"
+
+// benchAllowedEndpoints are the endpoints allowed by the Prometheus plugin (see docs/cli.md), followed by the ones
+// used by the benchmark. The endpoint matched by most requests is near the end of the list, the worst case.
+const benchAllowedEndpoints = `[
+	{"endpointPattern":"/api/v1/labels","method":"POST"},
+	{"endpointPattern":"/api/v1/series","method":"POST"},
+	{"endpointPattern":"/api/v1/metadata","method":"GET"},
+	{"endpointPattern":"/api/v1/query","method":"POST"},
+	{"endpointPattern":"/api/v1/query_range","method":"POST"},
+	{"endpointPattern":"/api/v1/label/([a-zA-Z0-9_-]+)/values","method":"GET"},
+	{"endpointPattern":"/api/v1/query","method":"GET"},
+	{"endpointPattern":"/large","method":"GET"}
+]`
+
+const (
+	benchProject    = "bench"
+	benchDashboard  = "bench"
+	benchSecretName = "bench"
+	// benchDatasource is the name of the datasources using the secret.
+	benchDatasource = "prom-auth"
+	// benchDatasourceNoSecret is the name of the project datasource without secret.
+	benchDatasourceNoSecret = "prom"
+)
+
+// benchDatasourceSpec returns the spec of a Prometheus datasource, as stored or sent by the UI.
+func benchDatasourceSpec(url string, withSecret bool) string {
+	secretField := ""
+	if withSecret {
+		secretField = fmt.Sprintf(`,"secret":%q`, benchSecretName)
+	}
+	return fmt.Sprintf(`{"default":false,"plugin":{"kind":"PrometheusDatasource","spec":{"proxy":{"kind":"HTTPProxy","spec":{`+
+		`"url":%q,"allowedEndpoints":%s,"headers":{"X-Scope-OrgID":"bench","X-Bench":"true"}%s}}}}}`,
+		url, benchAllowedEndpoints, secretField)
+}
+
+// benchAuthorization is an authorization enabled and granting every permission.
+// The native authorization has its own benchmarks; here, only the cost of the permission checks of the proxy matters.
+type benchAuthorization struct {
+	authorization.Authorization
+}
+
+func (benchAuthorization) IsEnabled() bool     { return true }
+func (benchAuthorization) IsNativeAuthz() bool { return true }
+func (benchAuthorization) HasPermission(_ *echo.Context, _ role.Action, _ string, _ role.Scope) bool {
+	return true
+}
+
+// benchStore keeps the resources as JSON, like a database, and decodes them on each Get. Returning a fresh copy matters:
+// the proxy decrypts the secret in place.
+type benchStore map[string][]byte
+
+func (s benchStore) put(tb testing.TB, key string, resource any) {
+	tb.Helper()
+	data, err := json.Marshal(resource)
+	require.NoError(tb, err)
+	s[key] = data
+}
+
+func benchGet[T any](s benchStore, key string) (*T, error) {
+	data, ok := s[key]
+	if !ok {
+		return nil, fmt.Errorf("resource %q not found", key)
+	}
+	resource := new(T)
+	if err := json.Unmarshal(data, resource); err != nil {
+		return nil, err
+	}
+	return resource, nil
+}
+
+type benchDatasourceDAO struct {
+	datasource.DAO
+	store benchStore
+}
+
+func (d *benchDatasourceDAO) Get(project string, name string) (*v1.Datasource, error) {
+	return benchGet[v1.Datasource](d.store, project+"/"+name)
+}
+
+type benchGlobalDatasourceDAO struct {
+	globaldatasource.DAO
+	store benchStore
+}
+
+func (d *benchGlobalDatasourceDAO) Get(name string) (*v1.GlobalDatasource, error) {
+	return benchGet[v1.GlobalDatasource](d.store, name)
+}
+
+type benchDashboardDAO struct {
+	dashboard.DAO
+	store benchStore
+}
+
+func (d *benchDashboardDAO) Get(project string, name string) (*v1.Dashboard, error) {
+	return benchGet[v1.Dashboard](d.store, project+"/"+name)
+}
+
+type benchSecretDAO struct {
+	secret.DAO
+	store benchStore
+}
+
+func (d *benchSecretDAO) Get(project string, name string) (*v1.Secret, error) {
+	return benchGet[v1.Secret](d.store, project+"/"+name)
+}
+
+type benchGlobalSecretDAO struct {
+	globalsecret.DAO
+	store benchStore
+}
+
+func (d *benchGlobalSecretDAO) Get(name string) (*v1.GlobalSecret, error) {
+	return benchGet[v1.GlobalSecret](d.store, name)
+}
+
+// benchDatasourceServer is the fake datasource. It records the path and the Authorization header of the last request.
+type benchDatasourceServer struct {
+	*httptest.Server
+	mutex         sync.Mutex
+	path          string
+	authorization string
+}
+
+func newBenchDatasourceServer(tb testing.TB, keepAlive bool) *benchDatasourceServer {
+	tb.Helper()
+	s := &benchDatasourceServer{}
+	s.Server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		s.mutex.Lock()
+		s.path = r.URL.Path
+		s.authorization = r.Header.Get("Authorization")
+		s.mutex.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/large" {
+			_, _ = w.Write(benchLargeResponse)
+			return
+		}
+		_, _ = w.Write(benchResponse)
+	}))
+	// Without keep-alive, the server closes the connection after the response, so the connections of the transports
+	// created for each request don't pile up until their idle timeout.
+	s.Config.SetKeepAlivesEnabled(keepAlive)
+	// When the server is closed at the end of a run, the transports may still be dialing connections in the background.
+	// The resulting errors are expected and would only pollute the benchmark output.
+	s.Config.ErrorLog = log.New(io.Discard, "", 0)
+	s.Start()
+	tb.Cleanup(s.Close)
+	return s
+}
+
+func (s *benchDatasourceServer) lastPath() string {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	return s.path
+}
+
+func (s *benchDatasourceServer) lastAuthorization() string {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	return s.authorization
+}
+
+// benchResponseWriter keeps the status and the size of the response, without buffering the body like
+// httptest.ResponseRecorder does: buffering 1MiB would be measured as a cost of the proxy.
+type benchResponseWriter struct {
+	header  http.Header
+	status  int
+	written int
+}
+
+func newBenchResponseWriter() *benchResponseWriter {
+	return &benchResponseWriter{header: http.Header{}}
+}
+
+func (w *benchResponseWriter) Header() http.Header { return w.header }
+
+func (w *benchResponseWriter) WriteHeader(status int) {
+	if w.status == 0 {
+		w.status = status
+	}
+}
+
+func (w *benchResponseWriter) Write(b []byte) (int, error) {
+	w.WriteHeader(http.StatusOK)
+	w.written += len(b)
+	return len(b), nil
+}
+
+func (w *benchResponseWriter) Flush() {}
+
+type benchRoute int
+
+const (
+	benchProjectRoute benchRoute = iota
+	benchProjectNoSecretRoute
+	benchGlobalRoute
+	benchDashboardRoute
+	benchUnsavedRoute
+)
+
+type benchQuery int
+
+const (
+	benchGetQuery benchQuery = iota
+	benchPostQueryRange
+	benchGetLarge
+)
+
+type benchCase struct {
+	name     string
+	route    benchRoute
+	query    benchQuery
+	parallel bool
+}
+
+var benchCases = []benchCase{
+	{name: "project/no-secret/get-query", route: benchProjectNoSecretRoute, query: benchGetQuery},
+	{name: "project/secret/get-query", route: benchProjectRoute, query: benchGetQuery},
+	{name: "project/secret/get-query/parallel", route: benchProjectRoute, query: benchGetQuery, parallel: true},
+	{name: "project/secret/post-query-range", route: benchProjectRoute, query: benchPostQueryRange},
+	{name: "project/secret/get-large-response", route: benchProjectRoute, query: benchGetLarge},
+	{name: "global/secret/get-query", route: benchGlobalRoute, query: benchGetQuery},
+	{name: "dashboard/secret/get-query", route: benchDashboardRoute, query: benchGetQuery},
+	{name: "unsaved/secret/post-query", route: benchUnsavedRoute, query: benchGetQuery},
+}
+
+func (c benchCase) withSecret() bool {
+	return c.route != benchProjectNoSecretRoute
+}
+
+func (c benchCase) wantPath() string {
+	switch c.query {
+	case benchPostQueryRange:
+		return "/api/v1/query_range"
+	case benchGetLarge:
+		return "/large"
+	default:
+		return "/api/v1/query"
+	}
+}
+
+func (c benchCase) wantResponseSize() int {
+	if c.query == benchGetLarge {
+		return len(benchLargeResponse)
+	}
+	return len(benchResponse)
+}
+
+// proxyBench is the datasource proxy endpoint of a case, mounted on its echo routes, with the fake datasource it
+// forwards the requests to.
+type proxyBench struct {
+	e          *echo.Echo
+	datasource *benchDatasourceServer
+	newRequest func() *http.Request
+}
+
+// newProxyBench builds the endpoint like the server does, with in-memory resources:
+// - a project datasource with and without secret, a global datasource, and a dashboard with a local datasource,
+// - a project and a global basicAuth secret, stored encrypted.
+func newProxyBench(tb testing.TB, c benchCase) *proxyBench {
+	tb.Helper()
+
+	// The proxy doesn't log anything on success, but a misconfigured case must not flood the output.
+	previousOutput := logrus.StandardLogger().Out
+	logrus.SetOutput(io.Discard)
+	tb.Cleanup(func() { logrus.SetOutput(previousOutput) })
+
+	// An unsaved datasource gets a new transport for each request: its connections are never reused.
+	server := newBenchDatasourceServer(tb, c.route != benchUnsavedRoute)
+
+	key := hex.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
+	cryptoService, _, err := crypto.New(config.Security{EncryptionKey: secretModel.Hidden(key)})
+	require.NoError(tb, err)
+
+	secretSpec := v1.SecretSpec{BasicAuth: &secretModel.BasicAuth{Username: "perses", Password: "a-password"}}
+	require.NoError(tb, cryptoService.Encrypt(&secretSpec))
+
+	var spec, specNoSecret v1.Datasource
+	require.NoError(tb, json.Unmarshal([]byte(benchDatasourceSpec(server.URL, true)), &spec.Spec))
+	require.NoError(tb, json.Unmarshal([]byte(benchDatasourceSpec(server.URL, false)), &specNoSecret.Spec))
+
+	datasources, globalDatasources, dashboards, secrets, globalSecrets := benchStore{}, benchStore{}, benchStore{}, benchStore{}, benchStore{}
+	datasources.put(tb, benchProject+"/"+benchDatasource, &v1.Datasource{
+		Kind: v1.KindDatasource, Metadata: *v1.NewProjectMetadata(benchProject, benchDatasource), Spec: spec.Spec,
+	})
+	datasources.put(tb, benchProject+"/"+benchDatasourceNoSecret, &v1.Datasource{
+		Kind: v1.KindDatasource, Metadata: *v1.NewProjectMetadata(benchProject, benchDatasourceNoSecret), Spec: specNoSecret.Spec,
+	})
+	globalDatasources.put(tb, benchDatasource, &v1.GlobalDatasource{
+		Kind: v1.KindGlobalDatasource, Metadata: *v1.NewMetadata(benchDatasource), Spec: spec.Spec,
+	})
+	dashboardResource := &v1.Dashboard{Kind: v1.KindDashboard, Metadata: *v1.NewProjectMetadata(benchProject, benchDashboard)}
+	dashboardResource.Spec.Datasources = map[string]*datasourceSpec.Spec{benchDatasource: &spec.Spec}
+	dashboards.put(tb, benchProject+"/"+benchDashboard, dashboardResource)
+	secrets.put(tb, benchProject+"/"+benchSecretName, &v1.Secret{
+		Kind: v1.KindSecret, Metadata: *v1.NewProjectMetadata(benchProject, benchSecretName), Spec: secretSpec,
+	})
+	globalSecrets.put(tb, benchSecretName, &v1.GlobalSecret{
+		Kind: v1.KindGlobalSecret, Metadata: *v1.NewMetadata(benchSecretName), Spec: secretSpec,
+	})
+
+	// The defaults applied when Perses loads its configuration.
+	cfg := config.DatasourceConfig{}
+	require.NoError(tb, cfg.Proxy.HTTP.Verify())
+
+	endpoint := New(cfg, &benchDashboardDAO{store: dashboards}, &benchSecretDAO{store: secrets},
+		&benchGlobalSecretDAO{store: globalSecrets}, &benchDatasourceDAO{store: datasources},
+		&benchGlobalDatasourceDAO{store: globalDatasources}, cryptoService, secretfile.New(nil),
+		// The fake datasource runs on the loopback interface, denied by default.
+		proxytest.NewLoopbackGuard(tb), benchAuthorization{}, nil, false)
+
+	e := echo.New()
+	group := &route.Group{Path: "/proxy"}
+	endpoint.CollectRoutes(group)
+	echoGroup := e.Group(group.Path)
+	for _, r := range group.Routes {
+		r.Register(echoGroup)
+	}
+
+	return &proxyBench{e: e, datasource: server, newRequest: benchRequestFunc(tb, c, specNoSecret.Spec)}
+}
+
+// benchRequestFunc returns the function building the request of the case, as sent by the browser.
+func benchRequestFunc(tb testing.TB, c benchCase, unsavedSpec datasourceSpec.Spec) func() *http.Request {
+	tb.Helper()
+	method, path, body, contentType := http.MethodGet, "/api/v1/query?query=up", "", ""
+	switch c.query {
+	case benchPostQueryRange:
+		method, path, body, contentType = http.MethodPost, "/api/v1/query_range", benchQueryRangeBody, "application/x-www-form-urlencoded"
+	case benchGetLarge:
+		path = "/large"
+	}
+
+	var target string
+	switch c.route {
+	case benchProjectNoSecretRoute:
+		target = fmt.Sprintf("/proxy/projects/%s/datasources/%s%s", benchProject, benchDatasourceNoSecret, path)
+	case benchProjectRoute:
+		target = fmt.Sprintf("/proxy/projects/%s/datasources/%s%s", benchProject, benchDatasource, path)
+	case benchGlobalRoute:
+		target = fmt.Sprintf("/proxy/globaldatasources/%s%s", benchDatasource, path)
+	case benchDashboardRoute:
+		target = fmt.Sprintf("/proxy/projects/%s/dashboards/%s/datasources/%s%s", benchProject, benchDashboard, benchDatasource, path)
+	case benchUnsavedRoute:
+		// The UI sends the spec of the datasource being edited, with the method and the body of the query.
+		unsavedSpec.Plugin.Spec = withBenchSecret(tb, unsavedSpec.Plugin.Spec)
+		data, err := json.Marshal(unsavedProxyBody{Method: http.MethodPost, Body: []byte("query=up"), Spec: unsavedSpec})
+		require.NoError(tb, err)
+		method, target, body, contentType = http.MethodPost, fmt.Sprintf("/proxy/unsaved/projects/%s/datasources/api/v1/query", benchProject), string(data), "application/json"
+	}
+
+	return func() *http.Request {
+		var reader io.Reader
+		if len(body) > 0 {
+			reader = strings.NewReader(body)
+		}
+		req := httptest.NewRequest(method, "http://perses.example.com"+target, reader)
+		req.Header.Set("Accept", "application/json, text/plain, */*")
+		req.Header.Set("Accept-Language", "en-US,en;q=0.9")
+		req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+		if len(contentType) > 0 {
+			req.Header.Set("Content-Type", contentType)
+		}
+		return req
+	}
+}
+
+// withBenchSecret adds the secret to the proxy of a datasource plugin spec.
+func withBenchSecret(tb testing.TB, pluginSpec any) any {
+	tb.Helper()
+	data, err := json.Marshal(pluginSpec)
+	require.NoError(tb, err)
+	var spec map[string]any
+	require.NoError(tb, json.Unmarshal(data, &spec))
+	proxySpec := spec["proxy"].(map[string]any)["spec"].(map[string]any)
+	proxySpec["secret"] = benchSecretName
+	return spec
+}
+
+func (b *proxyBench) serve() *benchResponseWriter {
+	w := newBenchResponseWriter()
+	b.e.ServeHTTP(w, b.newRequest())
+	return w
+}
+
+func (b *proxyBench) serveOK(tb testing.TB) {
+	if w := b.serve(); w.status != http.StatusOK {
+		tb.Fatalf("unexpected status code %d", w.status)
+	}
+}
+
+// BenchmarkProxy_serve measures a request to a datasource through the whole proxy: the route, the permission checks,
+// the datasource and secret lookups, the secret decryption, the destination checks, the allowed endpoints, the
+// transport, the forwarding of the request and of the response.
+//
+// The fake datasource runs on the loopback interface: the network cost is close to zero, so the benchmark measures the
+// work done by Perses. See the "Datasource proxy changes" section of CONTRIBUTING.md to compare two versions.
+func BenchmarkProxy_serve(b *testing.B) {
+	for _, c := range benchCases {
+		b.Run(c.name, func(b *testing.B) {
+			bench := newProxyBench(b, c)
+			b.ReportAllocs()
+			if c.parallel {
+				b.RunParallel(func(pb *testing.PB) {
+					for pb.Next() {
+						bench.serveOK(b)
+					}
+				})
+				return
+			}
+			for b.Loop() {
+				bench.serveOK(b)
+			}
+		})
+	}
+}
+
+// TestProxyBench_cases verifies that every case of BenchmarkProxy_serve goes through the whole proxy and reaches the
+// datasource: a case measuring an error path (a denied destination, a missing permission, an unknown route...) would
+// make the benchmark meaningless.
+func TestProxyBench_cases(t *testing.T) {
+	for _, c := range benchCases {
+		t.Run(c.name, func(t *testing.T) {
+			bench := newProxyBench(t, c)
+			w := bench.serve()
+			require.Equal(t, http.StatusOK, w.status)
+			assert.Equal(t, c.wantPath(), bench.datasource.lastPath())
+			assert.Equal(t, c.wantResponseSize(), w.written)
+			if c.withSecret() {
+				assert.Regexp(t, "^Basic ", bench.datasource.lastAuthorization())
+			} else {
+				assert.Empty(t, bench.datasource.lastAuthorization())
+			}
+		})
+	}
+}
