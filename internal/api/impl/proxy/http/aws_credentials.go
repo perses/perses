@@ -1,0 +1,239 @@
+// Copyright The Perses Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package httpproxy
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
+	"github.com/aws/aws-sdk-go-v2/service/sts"
+)
+
+const (
+	// awsCredentialsIdleLifetime is how long an entry that is not used is kept.
+	// It matches the default lifetime of the credentials of an assumed role, and releases the rotated keys.
+	awsCredentialsIdleLifetime = time.Hour
+	// awsCredentialsSweepInterval is the minimum delay between two removals of the idle entries.
+	awsCredentialsSweepInterval = time.Minute
+	// awsCredentialsRetryInterval is the minimum delay between two retrievals of the credentials after a failure.
+	awsCredentialsRetryInterval = 5 * time.Second
+	// awsCredentialsRetrievalTimeout bounds a retrieval. It is required because aws.CredentialsCache
+	// strips the cancellation and the deadline of the caller from the context given to the provider.
+	awsCredentialsRetrievalTimeout = 30 * time.Second
+	// awsCredentialsExpiryWindow is how long before its expiration a credential is refreshed.
+	awsCredentialsExpiryWindow = 30 * time.Second
+	// awsCredentialsExpiryWindowJitter spreads the refreshes in the expiry window.
+	awsCredentialsExpiryWindowJitter = 0.5
+)
+
+// awsCredentialsSettings gathers the fields that determine the AWS credentials.
+// A cached provider is only reused if it has been built from the same settings.
+// The service name is not part of it: it only affects the signature.
+type awsCredentialsSettings struct {
+	Region     string `json:"region"`
+	AccessKey  string `json:"accessKey"`
+	SecretKey  string `json:"secretKey"`
+	RoleARN    string `json:"roleArn"`
+	ExternalID string `json:"externalId"`
+}
+
+func hashAWSCredentialsSettings(settings awsCredentialsSettings) ([sha256.Size]byte, error) {
+	// json.Marshal is deterministic for structs. Only the hash is kept for comparison.
+	data, err := json.Marshal(settings)
+	if err != nil {
+		return [sha256.Size]byte{}, err
+	}
+	return sha256.Sum256(data), nil
+}
+
+// newAWSCredentialsProvider builds the credentials provider of the settings. It doesn't call AWS:
+// the credentials are retrieved lazily, and the failures and the refreshes are handled by the returned provider.
+//   - Without access key, the default chain of the AWS SDK is used (environment, shared config files, web identity, instance role...).
+//   - With a role ARN, the role is assumed with the credentials above.
+//
+// httpClient is shared by the providers so they don't each get their own connection pool. It can be nil.
+func newAWSCredentialsProvider(ctx context.Context, s awsCredentialsSettings, httpClient aws.HTTPClient) (aws.CredentialsProvider, error) {
+	opts := []func(*config.LoadOptions) error{config.WithRegion(s.Region)}
+	if httpClient != nil {
+		opts = append(opts, config.WithHTTPClient(httpClient))
+	}
+	if s.AccessKey != "" {
+		opts = append(opts, config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(s.AccessKey, s.SecretKey, "")))
+	}
+	cfg, err := config.LoadDefaultConfig(ctx, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("unable to load the AWS config: %w", err)
+	}
+	provider := cfg.Credentials
+	if s.RoleARN != "" {
+		provider = stscreds.NewAssumeRoleProvider(sts.NewFromConfig(cfg), s.RoleARN, func(o *stscreds.AssumeRoleOptions) {
+			if s.ExternalID != "" {
+				o.ExternalID = aws.String(s.ExternalID)
+			}
+		})
+	}
+	return aws.NewCredentialsCache(
+		&failureMemo{
+			provider:      provider,
+			retryInterval: awsCredentialsRetryInterval,
+			timeout:       awsCredentialsRetrievalTimeout,
+			now:           time.Now,
+		},
+		func(o *aws.CredentialsCacheOptions) {
+			o.ExpiryWindow = awsCredentialsExpiryWindow
+			o.ExpiryWindowJitterFrac = awsCredentialsExpiryWindowJitter
+		},
+	), nil
+}
+
+// failureMemo remembers the error of a failed retrieval and returns it, without calling the provider,
+// until the retry interval is over. It avoids calling AWS for each request while the credentials cannot be retrieved.
+// It also bounds each retrieval with a timeout.
+type failureMemo struct {
+	provider      aws.CredentialsProvider
+	retryInterval time.Duration
+	timeout       time.Duration
+	// now is overridable for testing purpose.
+	now func() time.Time
+
+	mutex   sync.Mutex
+	err     error
+	retryAt time.Time
+}
+
+func (f *failureMemo) Retrieve(ctx context.Context) (aws.Credentials, error) {
+	f.mutex.Lock()
+	if f.err != nil && f.now().Before(f.retryAt) {
+		err := f.err
+		f.mutex.Unlock()
+		return aws.Credentials{}, err
+	}
+	f.mutex.Unlock()
+
+	// The provider is called without the lock: the retrieval is a network call.
+	retrievalCtx, cancel := context.WithTimeout(ctx, f.timeout)
+	defer cancel()
+	creds, err := f.provider.Retrieve(retrievalCtx)
+
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	if err != nil {
+		// The cancellation of the caller says nothing about the credentials: it must not fail the other requests.
+		// The timeout of the retrieval is not the caller's (ctx is not done then), so it is remembered.
+		if ctx.Err() == nil {
+			f.err = err
+			f.retryAt = f.now().Add(f.retryInterval)
+		}
+		return aws.Credentials{}, err
+	}
+	f.err = nil
+	return creds, nil
+}
+
+type awsCredentialsEntry struct {
+	// configHash is the hash of the settings the provider has been built from (see awsCredentialsSettings).
+	configHash [sha256.Size]byte
+	provider   aws.CredentialsProvider
+	lastUsed   time.Time
+}
+
+// AWSCredentialsCache keeps one AWS credentials provider per secret, so the credentials are retrieved once
+// and refreshed before they expire, instead of being retrieved for every proxied request.
+//
+// An entry is identified by the identity of the secret. The provider is rebuilt when the settings it has been built from change
+// (detected with a hash of the settings), and an entry that is not used for awsCredentialsIdleLifetime is dropped.
+type AWSCredentialsCache struct {
+	mutex   sync.Mutex
+	entries map[string]*awsCredentialsEntry
+	// httpClient is shared by all the providers, so they don't each get their own connection pool to AWS.
+	httpClient aws.HTTPClient
+	lastSweep  time.Time
+	// now is overridable for testing purpose.
+	now func() time.Time
+}
+
+// NewAWSCredentialsCache returns an empty AWSCredentialsCache.
+// It is meant to be shared by all the proxies for the lifetime of the server.
+func NewAWSCredentialsCache() *AWSCredentialsCache {
+	return &AWSCredentialsCache{
+		entries:    make(map[string]*awsCredentialsEntry),
+		httpClient: awshttp.NewBuildableClient(),
+		now:        time.Now,
+	}
+}
+
+// get returns the provider cached for the given key if it has been built from the same settings (configHash).
+// Otherwise, it builds a new one with the given function, which replaces the entry of the key.
+// The errors of the build function are not cached.
+func (c *AWSCredentialsCache) get(key string, configHash [sha256.Size]byte, build func() (aws.CredentialsProvider, error)) (aws.CredentialsProvider, error) {
+	if p := c.lookup(key, configHash); p != nil {
+		return p, nil
+	}
+	// Build outside the lock: it reads the shared config files of the AWS SDK,
+	// and it must not block the requests of the other secrets.
+	p, err := build()
+	if err != nil {
+		return nil, err
+	}
+	return c.store(key, configHash, p), nil
+}
+
+func (c *AWSCredentialsCache) lookup(key string, configHash [sha256.Size]byte) aws.CredentialsProvider {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	now := c.now()
+	c.sweepLocked(now)
+	e, ok := c.entries[key]
+	if !ok || e.configHash != configHash {
+		return nil
+	}
+	e.lastUsed = now
+	return e.provider
+}
+
+func (c *AWSCredentialsCache) store(key string, configHash [sha256.Size]byte, p aws.CredentialsProvider) aws.CredentialsProvider {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	now := c.now()
+	if e, ok := c.entries[key]; ok && e.configHash == configHash {
+		// Another request built the same provider concurrently. The first stored one wins,
+		// so only one provider (and one set of calls to AWS) is used for the key.
+		e.lastUsed = now
+		return e.provider
+	}
+	c.entries[key] = &awsCredentialsEntry{configHash: configHash, provider: p, lastUsed: now}
+	return p
+}
+
+// sweepLocked removes the entries that are not used anymore. It must be called with the lock held.
+func (c *AWSCredentialsCache) sweepLocked(now time.Time) {
+	if now.Sub(c.lastSweep) < awsCredentialsSweepInterval {
+		return
+	}
+	c.lastSweep = now
+	for key, e := range c.entries {
+		if now.Sub(e.lastUsed) >= awsCredentialsIdleLifetime {
+			delete(c.entries, key)
+		}
+	}
+}
