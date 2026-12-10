@@ -376,6 +376,21 @@ func benchDashboardJSON(tb testing.TB, datasourceURL string) []byte {
 	return data
 }
 
+// benchProxyConfig returns the defaults applied when Perses loads its configuration, except the number of idle
+// connections kept per datasource, in total and per host: the parallel case sends GOMAXPROCS requests at once. With
+// fewer idle connections than requests in flight, the transport would close the extra connections after each response
+// and open new ones: the case would measure the opening of connections instead of the proxy, and exhaust the local
+// ports on the large machines.
+func benchProxyConfig(tb testing.TB) config.DatasourceConfig {
+	tb.Helper()
+	workers := runtime.GOMAXPROCS(0)
+	cfg := config.DatasourceConfig{}
+	cfg.Proxy.HTTP.MaxIdleConns = max(config.DefaultHTTPProxyMaxIdleConns, workers)
+	cfg.Proxy.HTTP.MaxIdleConnsPerHost = max(config.DefaultHTTPProxyMaxIdleConnsPerHost, workers)
+	require.NoError(tb, cfg.Proxy.HTTP.Verify())
+	return cfg
+}
+
 // proxyBenchSetups counts the calls to newProxyBench.
 var proxyBenchSetups atomic.Int64
 
@@ -420,15 +435,7 @@ func newProxyBench(tb testing.TB, c benchCase) *proxyBench {
 		Kind: v1.KindGlobalSecret, Metadata: *v1.NewMetadata(benchSecretName), Spec: secretSpec,
 	})
 
-	// The defaults applied when Perses loads its configuration, except the number of idle connections kept per
-	// datasource: the parallel case sends GOMAXPROCS requests at once. With fewer idle connections than requests in
-	// flight, the transport would close the extra connections after each response and open new ones: the case would
-	// measure the opening of connections instead of the proxy, and exhaust the local ports on the large machines.
-	cfg := config.DatasourceConfig{}
-	cfg.Proxy.HTTP.MaxIdleConnsPerHost = max(config.DefaultHTTPProxyMaxIdleConnsPerHost, runtime.GOMAXPROCS(0))
-	require.NoError(tb, cfg.Proxy.HTTP.Verify())
-
-	endpoint := New(cfg, &benchDashboardDAO{store: dashboards}, &benchSecretDAO{store: secrets},
+	endpoint := New(benchProxyConfig(tb), &benchDashboardDAO{store: dashboards}, &benchSecretDAO{store: secrets},
 		&benchGlobalSecretDAO{store: globalSecrets}, &benchDatasourceDAO{store: datasources},
 		&benchGlobalDatasourceDAO{store: globalDatasources}, cryptoService, secretfile.New(nil),
 		// The fake datasource runs on the loopback interface, denied by default.
@@ -625,6 +632,19 @@ func TestProxyBench_parallelReusesConnections(t *testing.T) {
 	// A connection can still be opened now and then, when a request starts before the connection of the previous
 	// request is back in the pool, but not after every few responses.
 	assert.Less(t, bench.datasource.newConnections.Load()-opened, int64(workers))
+}
+
+// TestProxyBench_idleConnectionsPerWorker verifies that the transport keeps an idle connection for each worker of the
+// parallel case, also on the machines with more cores than the default limits of idle connections, per host and in
+// total: the transport applies both limits.
+func TestProxyBench_idleConnectionsPerWorker(t *testing.T) {
+	const workers = config.DefaultHTTPProxyMaxIdleConns + 16
+	previous := runtime.GOMAXPROCS(workers)
+	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
+
+	cfg := benchProxyConfig(t)
+	assert.GreaterOrEqual(t, cfg.Proxy.HTTP.MaxIdleConnsPerHost, workers)
+	assert.GreaterOrEqual(t, cfg.Proxy.HTTP.MaxIdleConns, workers)
 }
 
 // TestProxyBench_setupOncePerCase verifies that the setup of a case (crypto, resources, endpoint, fake datasource) is
