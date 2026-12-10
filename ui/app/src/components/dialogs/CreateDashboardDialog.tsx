@@ -16,7 +16,6 @@ import {
   Alert,
   Autocomplete,
   Button,
-  Chip,
   CircularProgress,
   FormControlLabel,
   MenuItem,
@@ -38,6 +37,7 @@ import type {
   CreateEphemeralDashboardValidationType,
 } from '../../validation';
 import { useDashboardValidationSchema, useEphemeralDashboardValidationSchema } from '../../validation';
+import { TagChip } from '../TagChip';
 
 interface CreateDashboardProps {
   open: boolean;
@@ -272,9 +272,7 @@ const DashboardDuplicationForm = (props: DuplicationFormProps): ReactElement => 
                     )
                   }
                   renderTags={(value, getTagProps) =>
-                    value.map((option, index) => (
-                      <Chip {...getTagProps({ index })} key={option} label={option} size="small" />
-                    ))
+                    value.map((option, index) => <TagChip {...getTagProps({ index })} key={option} label={option} />)
                   }
                   renderInput={(params) => (
                     <TextField

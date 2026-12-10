@@ -19,6 +19,7 @@ import type { ReactElement } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 
 import { ProjectRoute } from '../../../model/route';
+import { TagChip } from '../../TagChip';
 import { HighlightedMatch } from './HighlightedMatch';
 import type { HighlightedDashboardResource, SearchItemProps, TagsDisplayValue } from './model';
 import { SearchRow } from './SearchRow';
@@ -123,10 +124,8 @@ export const SearchDashboardItem = (props: SearchDashboardItemProps): ReactEleme
         {hasAnyTags && (
           <Stack onClick={handleClose} direction="row" sx={STATIC_SX.tags} component={RouterLink} to={dashboardURL}>
             {visibleTags.map((tag) => (
-              <Chip
+              <TagChip
                 label={tag}
-                size="small"
-                variant="outlined"
                 sx={normalizedMatchingTags.has(tag.toLowerCase()) ? MATCHED_TAGS_CHIP_SX : undefined}
                 key={`${kind}-${project}-${name}-${tag}`}
               />

@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Box, Chip, CircularProgress, Stack } from '@mui/material';
+import { Box, CircularProgress, Stack } from '@mui/material';
 import type { FolderResource } from '@perses-dev/client';
 import type { TableColumnConfig } from '@perses-dev/components';
 import { Table } from '@perses-dev/components';
@@ -32,6 +32,7 @@ import {
   sortDashboardTableStringColumn,
 } from '../../utils/dashboardTableUtils';
 import { CRUDIconButton } from '../CRUDButton/CRUDIconButton';
+import { TagChip } from '../TagChip';
 import type { DashboardListRow } from './DashboardList';
 import { NameCell } from './NameCell';
 
@@ -167,7 +168,7 @@ function DashboardTreeList({
               }}
             >
               {tags.map((tag, index) => (
-                <Chip key={`${tag}-${index}`} label={tag} size="small" sx={{ mr: index < tags.length - 1 ? 0.5 : 0 }} />
+                <TagChip key={`${tag}-${index}`} label={tag} sx={{ mr: index < tags.length - 1 ? 0.5 : 0 }} />
               ))}
             </Box>
           ) : (
