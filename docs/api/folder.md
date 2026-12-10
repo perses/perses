@@ -54,6 +54,8 @@ When creating or updating a folder, Perses validates the tree:
   `Folder` item and a `Dashboard` item at the same level.
 - A `Dashboard` item cannot contain nested `items`.
 - Every item must have a non-empty `name`.
+- A `Folder` item cannot be named `.` or `..`: browsers normalize these path segments, so the sub-folder couldn't be
+  reached through its URL.
 - Each item `kind` must be `Folder` or `Dashboard`.
 
 ### Example
