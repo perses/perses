@@ -16,7 +16,7 @@ package httpproxy
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
+	"encoding/binary"
 	"fmt"
 	"sync"
 	"time"
@@ -50,20 +50,26 @@ const (
 // A cached provider is only reused if it has been built from the same settings.
 // The service name is not part of it: it only affects the signature.
 type awsCredentialsSettings struct {
-	Region     string `json:"region"`
-	AccessKey  string `json:"accessKey"`
-	SecretKey  string `json:"secretKey"`
-	RoleARN    string `json:"roleArn"`
-	ExternalID string `json:"externalId"`
+	Region     string
+	AccessKey  string
+	SecretKey  string
+	RoleARN    string
+	ExternalID string
 }
 
-func hashAWSCredentialsSettings(settings awsCredentialsSettings) ([sha256.Size]byte, error) {
-	// json.Marshal is deterministic for structs. Only the hash is kept for comparison.
-	data, err := json.Marshal(settings)
-	if err != nil {
-		return [sha256.Size]byte{}, err
+// hashAWSCredentialsSettings hashes the settings. Each field is prefixed by its length, so two different settings
+// never produce the same input (e.g. {"ab", ""} and {"a", "b"}). Only the hash is kept for comparison.
+func hashAWSCredentialsSettings(settings awsCredentialsSettings) [sha256.Size]byte {
+	h := sha256.New()
+	for _, field := range []string{settings.Region, settings.AccessKey, settings.SecretKey, settings.RoleARN, settings.ExternalID} {
+		var length [8]byte
+		binary.BigEndian.PutUint64(length[:], uint64(len(field)))
+		h.Write(length[:])
+		h.Write([]byte(field))
 	}
-	return sha256.Sum256(data), nil
+	var sum [sha256.Size]byte
+	h.Sum(sum[:0])
+	return sum
 }
 
 // newAWSCredentialsProvider builds the credentials provider of the settings. It doesn't call AWS:

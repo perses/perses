@@ -170,9 +170,7 @@ func TestFailureMemo(t *testing.T) {
 
 func TestAWSCredentialsCache_get(t *testing.T) {
 	hashOf := func(secret string) [32]byte {
-		h, err := hashAWSCredentialsSettings(awsCredentialsSettings{Region: "us-east-1", AccessKey: "AKID", SecretKey: secret})
-		require.NoError(t, err)
-		return h
+		return hashAWSCredentialsSettings(awsCredentialsSettings{Region: "us-east-1", AccessKey: "AKID", SecretKey: secret})
 	}
 	builder := func(calls *atomic.Int32) func() (aws.CredentialsProvider, error) {
 		return func() (aws.CredentialsProvider, error) {
@@ -343,9 +341,9 @@ func TestNewAWSCredentialsProvider_defaultChainExpiryWindow(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		calls.Add(1)
 		w.Header().Set("Content-Type", "text/xml")
-		// The credentials expire in 20 s: they are inside the expiry window (30 s) as soon as they are retrieved.
+		// The credentials expire in 10 s: always inside the expiry window (15 to 30 s with the jitter) once retrieved.
 		_, _ = fmt.Fprintf(w, `<AssumeRoleWithWebIdentityResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/"><AssumeRoleWithWebIdentityResult><Credentials><AccessKeyId>ASIAWEBID</AccessKeyId><SecretAccessKey>websecret</SecretAccessKey><SessionToken>webtoken</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleWithWebIdentityResult><ResponseMetadata><RequestId>req-1</RequestId></ResponseMetadata></AssumeRoleWithWebIdentityResponse>`,
-			time.Now().Add(20*time.Second).UTC().Format(time.RFC3339))
+			time.Now().Add(10*time.Second).UTC().Format(time.RFC3339))
 	}))
 	t.Cleanup(server.Close)
 	tokenFile := filepath.Join(t.TempDir(), "token")
@@ -366,11 +364,8 @@ func TestNewAWSCredentialsProvider_defaultChainExpiryWindow(t *testing.T) {
 
 func TestHashAWSCredentialsSettings(t *testing.T) {
 	base := awsCredentialsSettings{Region: "us-east-1", AccessKey: "a", SecretKey: "b", RoleARN: "c", ExternalID: "d"}
-	h, err := hashAWSCredentialsSettings(base)
-	require.NoError(t, err)
-	h2, err := hashAWSCredentialsSettings(base)
-	require.NoError(t, err)
-	assert.Equal(t, h, h2)
+	h := hashAWSCredentialsSettings(base)
+	assert.Equal(t, h, hashAWSCredentialsSettings(base))
 	for _, mutate := range []func(*awsCredentialsSettings){
 		func(s *awsCredentialsSettings) { s.Region = "eu-west-1" },
 		func(s *awsCredentialsSettings) { s.AccessKey = "x" },
@@ -380,8 +375,13 @@ func TestHashAWSCredentialsSettings(t *testing.T) {
 	} {
 		s := base
 		mutate(&s)
-		hx, err := hashAWSCredentialsSettings(s)
-		require.NoError(t, err)
-		assert.NotEqual(t, h, hx)
+		assert.NotEqual(t, h, hashAWSCredentialsSettings(s))
 	}
+	// the boundary between two fields is part of the hash.
+	assert.NotEqual(t,
+		hashAWSCredentialsSettings(awsCredentialsSettings{AccessKey: "ab", SecretKey: ""}),
+		hashAWSCredentialsSettings(awsCredentialsSettings{AccessKey: "a", SecretKey: "b"}))
+	assert.NotEqual(t,
+		hashAWSCredentialsSettings(awsCredentialsSettings{RoleARN: "ab"}),
+		hashAWSCredentialsSettings(awsCredentialsSettings{ExternalID: "ab"}))
 }
