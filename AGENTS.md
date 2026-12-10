@@ -88,12 +88,16 @@ in `pkg/model/api/config/search.go`, or the code updating or rebuilding the inde
 `internal/api/impl/v1/` and the refresh of the search index in `internal/api/core/core.go`) need the same benchmark
 comparison, with the same rules. Follow the "Search index changes" section of `CONTRIBUTING.md`.
 
+Changes that can affect the performance of the datasource proxy (`internal/api/impl/proxy/` except `sql/`,
+`internal/api/netguard/`, or the proxy settings in `pkg/model/api/config/datasource.go`) need the same benchmark
+comparison, with the same rules. Follow the "Datasource proxy changes" section of `CONTRIBUTING.md`.
+
 ## Completion checklist
 
 - The change is in the correct repository and architectural layer.
 - Public contracts and generated counterparts remain aligned.
 - New behavior and important failures are covered by focused tests.
 - Relevant lint, format, type, test, schema, and documentation checks pass.
-- Native authorization and search index changes include the base versus branch `benchstat` comparison in the pull
-  request.
+- Native authorization, search index and datasource proxy changes include the base versus branch `benchstat`
+  comparison in the pull request.
 - The final diff contains no generated artifacts, credentials, warning-ceiling increases, or unrelated edits.
