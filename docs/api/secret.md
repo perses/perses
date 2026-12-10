@@ -32,7 +32,7 @@ See the next section to get details about the `<secret_specification>`
 
 ## Secret specification
 
-NOTE: Basic Auth, Authorization and OAuth are mutually exclusive.
+NOTE: Basic Auth, Authorization, OAuth and SigV4 are mutually exclusive.
 Use one of the authenticators, do not combine multiple authenticators.
 
 ```yaml
@@ -43,6 +43,9 @@ authorization: <Authorization specification> # Optional
 
 # The OAuth credentials used to connect to targets.
 oauth: <OAuth specification> # Optional
+
+# The AWS Signature Version 4 configuration used to sign the requests sent to the targets.
+sigv4: <SigV4 specification> # Optional
 
 # Config used to connect to the targets.
 tlsConfig: <TLS Config specification> # Optional
@@ -88,6 +91,61 @@ endpointParams: <map[string][]string> # Optional
 # auto-detect.
 authStyle: <int> # Optional 
 ```
+
+### SigV4 specification
+
+```yaml
+# The AWS region of the service (e.g. us-east-1). Only its format is checked, not that the region exists.
+region: <string>
+# The name of the AWS service the requests are signed for (e.g. aps, monitoring).
+serviceName: <string>
+
+# The static credentials. accessKey must be set together with one of secretKey or secretKeyFile,
+# and secretKey and secretKeyFile are mutually exclusive.
+# When they are omitted, the credentials of the Perses server are used (see below).
+accessKey: <string> # Optional
+secretKey: <string> # Optional
+secretKeyFile: <filename> # Optional
+
+# The IAM role to assume to sign the requests. It is assumed with the static credentials if any,
+# with the credentials of the Perses server otherwise.
+roleArn: <string> # Optional
+# The external ID used when assuming the role. It requires roleArn.
+externalId: <string> # Optional
+```
+
+NOTE: The `region` is only checked against the format of an AWS region name (for example `us-east-1`, `us-gov-west-1`
+or `cn-north-1`). Perses doesn't verify that the region exists.
+
+NOTE: Without `accessKey`, the requests are signed with the identity of the Perses server (environment, shared
+configuration, instance or container role...). This is refused unless the administrator sets
+`datasource.proxy.http.sigv4.allow_default_credentials` to `true`. It also applies when `roleArn` is set without
+`accessKey`, since the role is then assumed with the identity of the server.
+
+WARNING: The IAM policy attached to the credentials is the only limit on the AWS actions a datasource can call.
+`allowedEndpoints` filters on the HTTP method and path, but AWS JSON APIs select the action with the `X-Amz-Target`
+header (and Query APIs in the body), so it can't restrict the actions. For example, a CloudWatch datasource that allows
+`POST /` lets its users call any action the identity is allowed to, such as `PutMetricData`. Give the identity a
+read-only policy, for example for CloudWatch:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["cloudwatch:GetMetricData", "cloudwatch:ListMetrics"],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+NOTE: The calls made to retrieve the credentials (for example STS `AssumeRole` or the instance metadata) don't go
+through the datasource proxy network guard. See the
+[DatasourceProxy config](../configuration/configuration.md#datasourceproxy-config) for the details.
+
+NOTE: A secret with `sigv4` can't be edited from the UI yet. Use the API, `percli` or the provisioning.
 
 ### TLS Config specification
 

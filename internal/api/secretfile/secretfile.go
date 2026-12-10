@@ -12,7 +12,7 @@
 // limitations under the License.
 
 // Package secretfile ensures that the files referenced by a Secret / GlobalSecret
-// (passwordFile, credentialsFile, clientSecretFile, caFile, certFile, keyFile)
+// (passwordFile, credentialsFile, clientSecretFile, secretKeyFile, caFile, certFile, keyFile)
 // are located in a directory explicitly allowed by the Perses administrator.
 // Without this check, anyone able to create a secret could make Perses read any file on the server
 // (e.g. /etc/passwd, the database password file, the encryption key...) and send it to a datasource they control.
