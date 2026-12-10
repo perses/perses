@@ -138,10 +138,11 @@ In the PR description:
 
 ### Datasource proxy changes
 
-Every query of a dashboard goes through the datasource proxy. For each request, the proxy checks the permissions of the
-user, retrieves the datasource and its secret, decrypts the secret, checks the destination against the network policy
-and the allowed endpoints, then forwards the request to the datasource with a cached transport and sends the response
-back. A PR that can affect its performance **MUST** include a benchmark comparison proving it does not decrease the
+The queries to a datasource defined with a proxy go through the datasource proxy. For each request, the proxy checks the
+permissions of the user, retrieves the datasource, checks its destination against the network policy, retrieves and
+decrypts its secret, checks the request against the allowed endpoints, then forwards it to the datasource and sends the
+response back. The transport of a saved datasource is cached and reused, while an unsaved datasource gets a new
+transport for each request. A PR that can affect its performance **MUST** include a benchmark comparison proving it does not decrease the
 performance. It concerns changes to:
 
 - `internal/api/impl/proxy/`, except the SQL proxy (`internal/api/impl/proxy/sql/`),
@@ -173,12 +174,27 @@ It takes about 3 minutes. While iterating, you can restrict the benchmarks with 
 but the final comparison must run all of them, without fewer runs or a shorter `-test.benchtime`, which would make the
 result meaningless.
 
+`B/op` and `allocs/op` are precise. `sec/op` also includes the round trip to the fake datasource on the loopback
+interface and the work of the fake datasource, so a regression of a few microseconds that doesn't allocate can stay
+within the noise. If your change adds computation to every request without allocating, explain its cost, for example
+with a CPU profile (`-test.cpuprofile`).
+
 If the change concerns the transport cache (`internal/api/impl/proxy/http/transport_cache.go`) or how the transport of a
 datasource is built, also compare the benchmarks of
 [transport_bench_test.go](internal/api/impl/proxy/http/transport_bench_test.go) the same way, with the package
-`./internal/api/impl/proxy/http/`. They measure the reuse of the connections, and some of them open a connection per
-request: on macOS, add `sleep 30` between the runs of the loop, so the closed connections leave the `TIME_WAIT` state.
-Otherwise, a run can fail with `can't assign requested address` when no local port is left.
+`./internal/api/impl/proxy/http/` and other names for the test binaries and the results. They measure the reuse of the
+connections, and some of them open a connection per request. On macOS, a closed connection keeps its local port for 30
+seconds (`TIME_WAIT`), so pause after each run of a test binary, otherwise a run can fail with
+`can't assign requested address` when no local port is left:
+
+```bash
+for i in 1 2 3 4 5 6; do
+  "$BENCH_DIR/base-http.test" -test.run '^$' -test.bench . -test.benchmem >> "$BENCH_DIR/base-http.txt"
+  sleep 30
+  "$BENCH_DIR/pr-http.test" -test.run '^$' -test.bench . -test.benchmem >> "$BENCH_DIR/pr-http.txt"
+  sleep 30
+done
+```
 
 In the PR description:
 

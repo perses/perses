@@ -15,15 +15,19 @@ package proxy
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/labstack/echo/v5"
@@ -177,6 +181,8 @@ type benchDatasourceServer struct {
 	mutex         sync.Mutex
 	path          string
 	authorization string
+	// newConnections counts the connections opened by the proxy to the datasource.
+	newConnections atomic.Int64
 }
 
 func newBenchDatasourceServer(tb testing.TB, keepAlive bool) *benchDatasourceServer {
@@ -201,6 +207,11 @@ func newBenchDatasourceServer(tb testing.TB, keepAlive bool) *benchDatasourceSer
 	// When the server is closed at the end of a run, the transports may still be dialing connections in the background.
 	// The resulting errors are expected and would only pollute the benchmark output.
 	s.Config.ErrorLog = log.New(io.Discard, "", 0)
+	s.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			s.newConnections.Add(1)
+		}
+	}
 	s.Start()
 	tb.Cleanup(s.Close)
 	return s
@@ -315,8 +326,62 @@ type proxyBench struct {
 // newProxyBench builds the endpoint like the server does, with in-memory resources:
 // - a project datasource with and without secret, a global datasource, and a dashboard with a local datasource,
 // - a project and a global basicAuth secret, stored encrypted.
+// benchDashboardPanels is the number of panels of the dashboard of the dashboard case.
+const benchDashboardPanels = 20
+
+// benchDashboardJSON returns the dashboard of the dashboard case, as stored in the database: the proxy decodes the
+// whole dashboard to find its datasource, so the dashboard has as many panels as a usual one, in a grid.
+func benchDashboardJSON(tb testing.TB, datasourceURL string) []byte {
+	tb.Helper()
+	panels := make(map[string]any, benchDashboardPanels)
+	items := make([]any, 0, benchDashboardPanels)
+	for i := range benchDashboardPanels {
+		name := fmt.Sprintf("panel%d", i)
+		panels[name] = map[string]any{"kind": "Panel", "spec": map[string]any{
+			"display": map[string]any{"name": fmt.Sprintf("Panel %d", i), "description": "Free space of the filesystems"},
+			"plugin": map[string]any{"kind": "TimeSeriesChart", "spec": map[string]any{
+				"legend": map[string]any{"position": "bottom", "mode": "table", "values": []string{"last", "max"}},
+				"yAxis":  map[string]any{"format": map[string]any{"unit": "percent-decimal"}},
+			}},
+			"queries": []any{map[string]any{"kind": "TimeSeriesQuery", "spec": map[string]any{"plugin": map[string]any{
+				"kind": "PrometheusTimeSeriesQuery", "spec": map[string]any{
+					"datasource":       map[string]any{"kind": "PrometheusDatasource", "name": benchDatasource},
+					"seriesNameFormat": "{{device}} {{instance}}",
+					"query": `1 - node_filesystem_free_bytes{job="$job",instance=~"$instance",fstype!="rootfs"}` +
+						` / node_filesystem_size_bytes{job="$job",instance=~"$instance"}`,
+				},
+			}}}},
+		}}
+		items = append(items, map[string]any{
+			"x": (i % 2) * 12, "y": (i / 2) * 6, "width": 12, "height": 6,
+			"content": map[string]any{"$ref": "#/spec/panels/" + name},
+		})
+	}
+	dashboardResource := map[string]any{
+		"kind":     v1.KindDashboard,
+		"metadata": v1.NewProjectMetadata(benchProject, benchDashboard),
+		"spec": map[string]any{
+			"display":     map[string]any{"name": "Node exporter"},
+			"datasources": map[string]any{benchDatasource: json.RawMessage(benchDatasourceSpec(datasourceURL, true))},
+			"panels":      panels,
+			"layouts": []any{map[string]any{"kind": "Grid", "spec": map[string]any{
+				"display": map[string]any{"title": "Filesystems", "collapse": map[string]any{"open": true}},
+				"items":   items,
+			}}},
+			"duration": "1h",
+		},
+	}
+	data, err := json.Marshal(dashboardResource)
+	require.NoError(tb, err)
+	return data
+}
+
+// proxyBenchSetups counts the calls to newProxyBench.
+var proxyBenchSetups atomic.Int64
+
 func newProxyBench(tb testing.TB, c benchCase) *proxyBench {
 	tb.Helper()
+	proxyBenchSetups.Add(1)
 
 	// The proxy doesn't log anything on success, but a misconfigured case must not flood the output.
 	previousOutput := logrus.StandardLogger().Out
@@ -347,9 +412,7 @@ func newProxyBench(tb testing.TB, c benchCase) *proxyBench {
 	globalDatasources.put(tb, benchDatasource, &v1.GlobalDatasource{
 		Kind: v1.KindGlobalDatasource, Metadata: *v1.NewMetadata(benchDatasource), Spec: spec.Spec,
 	})
-	dashboardResource := &v1.Dashboard{Kind: v1.KindDashboard, Metadata: *v1.NewProjectMetadata(benchProject, benchDashboard)}
-	dashboardResource.Spec.Datasources = map[string]*datasourceSpec.Spec{benchDatasource: &spec.Spec}
-	dashboards.put(tb, benchProject+"/"+benchDashboard, dashboardResource)
+	dashboards[benchProject+"/"+benchDashboard] = benchDashboardJSON(tb, server.URL)
 	secrets.put(tb, benchProject+"/"+benchSecretName, &v1.Secret{
 		Kind: v1.KindSecret, Metadata: *v1.NewProjectMetadata(benchProject, benchSecretName), Spec: secretSpec,
 	})
@@ -357,8 +420,12 @@ func newProxyBench(tb testing.TB, c benchCase) *proxyBench {
 		Kind: v1.KindGlobalSecret, Metadata: *v1.NewMetadata(benchSecretName), Spec: secretSpec,
 	})
 
-	// The defaults applied when Perses loads its configuration.
+	// The defaults applied when Perses loads its configuration, except the number of idle connections kept per
+	// datasource: the parallel case sends GOMAXPROCS requests at once. With fewer idle connections than requests in
+	// flight, the transport would close the extra connections after each response and open new ones: the case would
+	// measure the opening of connections instead of the proxy, and exhaust the local ports on the large machines.
 	cfg := config.DatasourceConfig{}
+	cfg.Proxy.HTTP.MaxIdleConnsPerHost = max(config.DefaultHTTPProxyMaxIdleConnsPerHost, runtime.GOMAXPROCS(0))
 	require.NoError(tb, cfg.Proxy.HTTP.Verify())
 
 	endpoint := New(cfg, &benchDashboardDAO{store: dashboards}, &benchSecretDAO{store: secrets},
@@ -448,20 +515,34 @@ func (b *proxyBench) serveOK(tb testing.TB) {
 }
 
 // BenchmarkProxy_serve measures a request to a datasource through the whole proxy: the route, the permission checks,
-// the datasource and secret lookups, the secret decryption, the destination checks, the allowed endpoints, the
-// transport, the forwarding of the request and of the response.
+// the datasource lookup, the destination checks, the secret lookup and decryption, the transport, the allowed
+// endpoints, the forwarding of the request and of the response.
 //
-// The fake datasource runs on the loopback interface: the network cost is close to zero, so the benchmark measures the
-// work done by Perses. See the "Datasource proxy changes" section of CONTRIBUTING.md to compare two versions.
+// The fake datasource runs on the loopback interface, so the network cost is low, but sec/op still includes the round
+// trip to the fake datasource and its own work: a regression of a few microseconds without allocation can stay within
+// the noise, while B/op and allocs/op are precise. See the "Datasource proxy changes" section of CONTRIBUTING.md to
+// compare two versions.
 func BenchmarkProxy_serve(b *testing.B) {
-	for _, c := range benchCases {
+	benchmarkProxyServe(b, benchCases)
+}
+
+func benchmarkProxyServe(b *testing.B, cases []benchCase) {
+	for _, c := range cases {
+		// The function of a sub-benchmark runs once per round with b.RunParallel, and the cleanups registered on the
+		// sub-benchmark run after each round: the case is set up once here, and closed once it is measured.
+		scope := &benchScope{TB: b}
+		b.Cleanup(scope.close)
+		bench := newProxyBench(scope, c)
 		b.Run(c.name, func(b *testing.B) {
-			bench := newProxyBench(b, c)
 			b.ReportAllocs()
 			if c.parallel {
 				b.RunParallel(func(pb *testing.PB) {
 					for pb.Next() {
-						bench.serveOK(b)
+						// b.Fatal must not be called from the goroutines of b.RunParallel.
+						if w := bench.serve(); w.status != http.StatusOK {
+							b.Errorf("unexpected status code %d", w.status)
+							return
+						}
 					}
 				})
 				return
@@ -470,7 +551,25 @@ func BenchmarkProxy_serve(b *testing.B) {
 				bench.serveOK(b)
 			}
 		})
+		scope.close()
 	}
+}
+
+// benchScope keeps the cleanups registered during the setup of a case, to run them when the case ends.
+type benchScope struct {
+	testing.TB
+	cleanups []func()
+}
+
+func (s *benchScope) Cleanup(f func()) {
+	s.cleanups = append(s.cleanups, f)
+}
+
+func (s *benchScope) close() {
+	for i := len(s.cleanups) - 1; i >= 0; i-- {
+		s.cleanups[i]()
+	}
+	s.cleanups = nil
 }
 
 // TestProxyBench_cases verifies that every case of BenchmarkProxy_serve goes through the whole proxy and reaches the
@@ -485,10 +584,65 @@ func TestProxyBench_cases(t *testing.T) {
 			assert.Equal(t, c.wantPath(), bench.datasource.lastPath())
 			assert.Equal(t, c.wantResponseSize(), w.written)
 			if c.withSecret() {
-				assert.Regexp(t, "^Basic ", bench.datasource.lastAuthorization())
+				// The exact value proves the secret was decrypted with the right key: decrypting with a wrong key or
+				// skipping the decryption still produces a Basic header, with a wrong password.
+				wantAuthorization := "Basic " + base64.StdEncoding.EncodeToString([]byte("perses:a-password"))
+				assert.Equal(t, wantAuthorization, bench.datasource.lastAuthorization())
 			} else {
 				assert.Empty(t, bench.datasource.lastAuthorization())
 			}
 		})
 	}
+}
+
+// TestProxyBench_parallelReusesConnections verifies that the parallel case measures the proxy and not the opening of new
+// connections: with more workers than idle connections kept by the transport, the extra connections would be closed
+// after each response and opened again, exhausting the local ports on large machines.
+func TestProxyBench_parallelReusesConnections(t *testing.T) {
+	const workers = 16
+	previous := runtime.GOMAXPROCS(workers)
+	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
+
+	bench := newProxyBench(t, benchCase{name: "parallel", route: benchProjectRoute, query: benchGetQuery, parallel: true})
+	sendConcurrently := func(requests int) {
+		var wg sync.WaitGroup
+		for range workers {
+			wg.Go(func() {
+				for range requests {
+					if w := bench.serve(); w.status != http.StatusOK {
+						t.Errorf("unexpected status code %d", w.status)
+						return
+					}
+				}
+			})
+		}
+		wg.Wait()
+	}
+	// The first requests open the connections.
+	sendConcurrently(10)
+	opened := bench.datasource.newConnections.Load()
+	sendConcurrently(100)
+	// A connection can still be opened now and then, when a request starts before the connection of the previous
+	// request is back in the pool, but not after every few responses.
+	assert.Less(t, bench.datasource.newConnections.Load()-opened, int64(workers))
+}
+
+// TestProxyBench_setupOncePerCase verifies that the setup of a case (crypto, resources, endpoint, fake datasource) is
+// done once, outside the measured function: b.RunParallel calls the benchmark function once per round.
+func TestProxyBench_setupOncePerCase(t *testing.T) {
+	before := proxyBenchSetups.Load()
+	testing.Benchmark(func(b *testing.B) {
+		benchmarkProxyServe(b, []benchCase{{name: "parallel", route: benchProjectRoute, query: benchGetQuery, parallel: true}})
+	})
+	assert.Equal(t, int64(1), proxyBenchSetups.Load()-before)
+}
+
+// TestProxyBench_dashboardFixture verifies that the dashboard of the dashboard case is realistic: the proxy decodes the
+// whole dashboard to find its datasource, so an empty dashboard would hide the cost of this decoding.
+func TestProxyBench_dashboardFixture(t *testing.T) {
+	var dashboardResource v1.Dashboard
+	require.NoError(t, json.Unmarshal(benchDashboardJSON(t, "http://127.0.0.1:9090"), &dashboardResource))
+	assert.Len(t, dashboardResource.Spec.Panels, benchDashboardPanels)
+	require.Len(t, dashboardResource.Spec.Layouts, 1)
+	assert.Contains(t, dashboardResource.Spec.Datasources, benchDatasource)
 }
