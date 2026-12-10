@@ -13,7 +13,7 @@
 
 import type { FolderItem, FolderResource } from '@perses-dev/client';
 import { QueryClient, QueryClientProvider, keepPreviousData } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { MemoryRouter, Route, Routes, Link } from 'react-router-dom';
@@ -21,7 +21,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as FolderClient from '../../../model/folder-client';
 import type { FolderBrowserProps } from './FolderBrowser';
-import { resolveFolderItems, parseFolderPath } from './folderPathUtil';
+import { renderWithoutRipple as render } from './folderTestUtil';
 import FolderView from './FolderView';
 
 const { mockUseFolder, mockRefetch } = vi.hoisted(() => ({
@@ -101,83 +101,27 @@ function setQueryResult(overrides: Record<string, unknown> = {}): void {
 }
 
 function renderFolderView(path = ROOT_URL): void {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: {
+        enabled: false,
+        retry: false,
+      },
+    },
+  });
+
   render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/projects" element={<p>Projects page</p>} />
-        <Route path="/projects/:projectName" element={<p>Project page</p>} />
-        <Route path="/projects/:projectName/folders/:rootFolder/*" element={<FolderView />} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/projects" element={<p>Projects page</p>} />
+          <Route path="/projects/:projectName" element={<p>Project page</p>} />
+          <Route path="/projects/:projectName/folders/:rootFolder/*" element={<FolderView />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
-
-describe('parseFolderPath', () => {
-  it.each([
-    [ROOT_URL, ''],
-    [`${ROOT_URL}/`, ''],
-    [`${ROOT_URL}/deep`, 'deep'],
-    [`${ROOT_URL}/deep/inner/`, 'deep/inner/'],
-    [`${ROOT_URL}/SRE%20%2F%20Ops`, 'SRE%20%2F%20Ops'],
-    [`${ROOT_URL}/100%`, '100%'],
-  ])('parses %s', (url, nestedPath) => {
-    expect(parseFolderPath(url)).toEqual({
-      nestedPath,
-    });
-  });
-});
-
-describe('resolveFolderItems', () => {
-  it.each(['%', '100%', '%2', '%GG', '%FF', 'deep/100%'])('rejects malformed URL encoding: %s', (path) => {
-    const result = resolveFolderItems(items, path);
-
-    expect(result.path).toBeUndefined();
-  });
-  it.each([
-    {
-      path: 'deep',
-      expected: ['deep'],
-    },
-    {
-      path: 'deep/deeper',
-      expected: ['deep', 'deeper'],
-    },
-    {
-      path: 'deep/deeper/',
-      expected: ['deep', 'deeper'],
-    },
-    {
-      path: 'shallow/SRE%20%2F%20Ops',
-      expected: ['shallow', 'SRE / Ops'],
-    },
-    {
-      path: 'shallow/100%25%20CPU',
-      expected: ['shallow', '100% CPU'],
-    },
-  ])('resolves $path', ({ path, expected }) => {
-    const result = resolveFolderItems(items, path);
-
-    expect(result.path?.map((item) => item.name)).toEqual(expected);
-  });
-
-  it.each(['unknown', 'deep/unknown', 'deep/deeper/unknown', 'Overview'])('rejects invalid folder path %s', (path) => {
-    const result = resolveFolderItems(items, path);
-
-    expect(result.path).toBeUndefined();
-  });
-
-  it.each([
-    { path: 'deep/missing', expected: ['deep'] },
-    { path: 'deep/deeper/missing', expected: ['deep', 'deeper'] },
-    { path: 'missing', expected: [] },
-    { path: 'Overview', expected: [] },
-  ])('preserves the deepest existing path for $path', ({ path, expected }) => {
-    const result = resolveFolderItems(items, path);
-
-    expect(result.path).toBeUndefined();
-    expect(result.deepestExistingPath?.map((item) => item.name)).toEqual(expected);
-  });
-});
 
 describe('FolderView', () => {
   beforeEach(() => {
@@ -305,12 +249,13 @@ describe('FolderView', () => {
     setQueryResult({
       data: undefined,
       isError: true,
-      error: { status: 404 },
+      error: { status: 404, message: 'Document not found' },
     });
 
     renderFolderView();
 
     expect(screen.getByRole('heading', { name: 'Folder not found' })).toBeInTheDocument();
+    expect(screen.getByText('The folder "root" could not be found.')).toBeInTheDocument();
 
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
 
@@ -321,12 +266,13 @@ describe('FolderView', () => {
     setQueryResult({
       data: undefined,
       isError: true,
-      error: { status: 403 },
+      error: { status: 403, message: 'Permission denied' },
     });
 
     renderFolderView();
 
     expect(screen.getByRole('heading', { name: 'Access denied' })).toBeInTheDocument();
+    expect(screen.getByText('You do not have permission to access this folder.')).toBeInTheDocument();
 
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
 

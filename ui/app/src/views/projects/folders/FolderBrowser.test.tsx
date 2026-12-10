@@ -13,15 +13,16 @@
 
 import type { FolderItem, FolderResource } from '@perses-dev/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest';
 
 import { FolderBrowser } from './FolderBrowser';
 import type { FolderContentProps } from './FolderContents';
 import { getFolderUrl } from './folderPathUtil';
+import { renderWithoutRipple as render } from './folderTestUtil';
 import type { ResolvedPath } from './model';
 import { PathNotFound } from './PathNotFound';
 
@@ -136,9 +137,10 @@ function expansionButton(folderName: string, action: 'Expand' | 'Collapse'): HTM
 
 describe('PathNotFound', () => {
   it.each([
-    ['deep/SRE%20%2F%20Ops', 'deep/SRE / Ops'],
-    ['deep/100%', 'deep/100%'],
-  ])('displays the correct error message for %s', (path, decodedPath) => {
+    ['deep/SRE%20%2F%20Ops', 'SRE / Ops'],
+    ['deep/100%', '100%'],
+    ['deep/missing/deeper', 'missing'],
+  ])('displays the missing folder name for %s', (path, missingName) => {
     render(
       <MemoryRouter>
         <PathNotFound path={path} parentName="deep" parentUrl={`${ROOT_URL}/deep`} />
@@ -147,15 +149,21 @@ describe('PathNotFound', () => {
 
     expect(screen.getByRole('heading', { name: 'Path not found' })).toBeInTheDocument();
 
-    expect(screen.getByText(`The path ${decodedPath} could not be found.`)).toBeInTheDocument();
+    expect(screen.getByText(`deep has no folder named "${missingName}".`)).toBeInTheDocument();
 
     expect(screen.getByRole('link', { name: 'Back to deep' })).toHaveAttribute('href', `${ROOT_URL}/deep`);
   });
 });
 
 describe('FolderBrowser', () => {
+  const originalScrollIntoView = Element.prototype.scrollIntoView;
+
   beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  afterEach(() => {
+    Element.prototype.scrollIntoView = originalScrollIntoView;
   });
 
   it('preserves the browser layout when a nested path is invalid', () => {
@@ -189,6 +197,59 @@ describe('FolderBrowser', () => {
     expect(screen.getByRole('heading', { name: 'Path not found' })).toBeVisible();
 
     expect(screen.queryByTestId('folder-contents')).not.toBeInTheDocument();
+  });
+
+  it('closes the mobile tree after folder navigation', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      renderBrowser();
+
+      const button = within(tree()).getByRole('button', {
+        name: 'Folders',
+      });
+
+      await userEvent.click(button);
+
+      expect(button).toHaveAttribute('aria-expanded', 'true');
+
+      await userEvent.click(expansionButton('deep', 'Expand'));
+
+      expect(button).toHaveAttribute('aria-expanded', 'true');
+
+      await userEvent.click(within(tree()).getByRole('link', { name: 'deep' }));
+
+      expect(button).toHaveAttribute('aria-expanded', 'false');
+
+      await userEvent.click(button);
+
+      expect(button).toHaveAttribute('aria-expanded', 'true');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('reveals the selected folder when navigating below a collapsed ancestor', async () => {
+    renderBrowser(`${ROOT_URL}/deep`);
+
+    await userEvent.click(expansionButton('deep', 'Collapse'));
+
+    expect(within(tree()).queryByRole('link', { name: 'inner' })).not.toBeInTheDocument();
+
+    await userEvent.click(within(contents()).getByRole('link', { name: 'inner' }));
+
+    expect(expansionButton('deep', 'Collapse')).toHaveAttribute('aria-expanded', 'true');
+
+    expect(within(tree()).getByRole('link', { name: 'inner' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('renders the root folder with its contents', () => {

@@ -12,14 +12,15 @@
 // limitations under the License.
 import type { FolderItem } from '@perses-dev/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { VirtuosoMockContext } from 'react-virtuoso';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FolderContents } from './FolderContents';
+import { renderWithoutRipple as render } from './folderTestUtil';
 
 // The real Table uses virtualization. Provide stable viewport
 // dimensions so rows can render in the test environment.
@@ -74,12 +75,23 @@ function renderContents({
     defaultOptions: {
       queries: {
         retry: false,
-        enabled: false,
       },
     },
   });
 
-  queryClient.setQueryData(['dashboards', '__INTERNAL_SEARCH_KEY__', projectName, undefined], dashboardNames);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() =>
+      Promise.resolve(
+        new Response(JSON.stringify(dashboardNames), {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        }),
+      ),
+    ),
+  );
   return render(
     <QueryClientProvider client={queryClient}>
       <VirtuosoMockContext.Provider value={VIRTUOSO_DIMENSIONS}>
@@ -88,12 +100,14 @@ function renderContents({
           <LocationIndicator />
         </MemoryRouter>
       </VirtuosoMockContext.Provider>
-      ,
     </QueryClientProvider>,
   );
 }
 
 describe('FolderContents integration', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
   it('uses dashboard display names with a fallback to resource names', async () => {
     renderContents({
       items: [makeDashboard('cpu-overview'), makeDashboard('memory-overview')],
@@ -236,7 +250,7 @@ describe('FolderContents integration', () => {
     expect(screen.getByText('No folders or dashboards to display.')).toBeInTheDocument();
 
     expect(screen.queryByText('Name')).not.toBeInTheDocument();
-    expect(screen.queryByText('Type')).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
   it('shows a tooltip with the complete folder name', async () => {

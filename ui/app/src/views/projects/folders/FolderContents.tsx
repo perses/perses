@@ -24,6 +24,7 @@ import { Link as RouterLink } from 'react-router-dom';
 
 import { useSearchDashboards } from '../../../model/search-client';
 import { getDashboardUrl, getFolderUrl } from './folderPathUtil';
+import { compareFolderItems } from './folderSortUtil';
 import { TruncatedNameTooltip } from './TruncatedNameTooltip';
 
 export interface FolderContentProps {
@@ -47,7 +48,7 @@ const createColumns = (
       header: 'Name',
       align: 'left',
       width: 'auto',
-      // Name tooltips are handled by TruncateNamedTooltip
+      // Name tooltips are handled by TruncatedNameTooltip
       cellDescription: (): string => '',
       cell: ({ row }): ReactElement => {
         const item = row.original;
@@ -66,7 +67,8 @@ const createColumns = (
               underline="hover"
               sx={{
                 width: '100%',
-
+                py: 1,
+                my: -1,
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 1,
@@ -112,17 +114,10 @@ export const FolderContents = ({ items, folderPath, rootFolder, projectName }: F
     [dashboards],
   );
 
-  const sortedItems = useMemo(() => {
-    const getName = (item: FolderItem): string => {
-      return item.kind === 'Folder' ? item.name : dashboardNames.get(item.name) || item.name;
-    };
-    return items.toSorted((a, b) => {
-      if (a.kind !== b.kind) {
-        return a.kind === 'Folder' ? -1 : 1;
-      }
-      return getName(a).localeCompare(getName(b));
-    });
-  }, [items, dashboardNames]);
+  const sortedItems = useMemo(
+    () => items.toSorted((a, b) => compareFolderItems(a, b, dashboardNames)),
+    [items, dashboardNames],
+  );
 
   const columns = useMemo(
     () => createColumns(projectName, rootFolder, folderPath, dashboardNames, isMobile),

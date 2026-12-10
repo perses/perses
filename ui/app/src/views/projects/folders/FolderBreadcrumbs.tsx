@@ -26,6 +26,7 @@ import {
 } from '../../../components/breadcrumbs/breadcrumbs';
 import { useProject } from '../../../model/project-client';
 import { getFolderUrl } from './folderPathUtil';
+import { ProjectCrumb } from './ProjectCrumb';
 
 interface FolderBreadcrumbsProps {
   projectName: string;
@@ -36,20 +37,12 @@ interface FolderBreadcrumbsProps {
 
 export const FolderBreadcrumbs = (props: FolderBreadcrumbsProps): ReactElement => {
   const { projectName, path, rootDisplayName, rootFolder } = props;
-  const { data: project } = useProject(projectName);
-
-  const projectDisplayName = project ? getResourceDisplayName(project) : projectName;
 
   const rootUrl = getFolderUrl(projectName, rootFolder);
   return (
     <Breadcrumbs id="breadcrumbs" itemsBeforeCollapse={3} itemsAfterCollapse={2}>
       <HomeLinkCrumb />
-      <LinkCrumb to={`/projects/${encodeURIComponent(projectName)}`}>
-        <StackCrumb>
-          <ArchiveIcon />
-          <TitleCrumb inheritTypography={true}>{projectDisplayName}</TitleCrumb>
-        </StackCrumb>
-      </LinkCrumb>
+      <ProjectCrumb projectName={projectName} />
       {!path.length ? (
         <StackCrumb>
           <FolderOutlinedIcon />

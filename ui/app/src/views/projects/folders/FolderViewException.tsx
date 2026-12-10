@@ -19,6 +19,7 @@ import { Link } from 'react-router-dom';
 
 import { Breadcrumbs, HomeLinkCrumb, LinkCrumb } from '../../../components/breadcrumbs/breadcrumbs';
 import PageHeader from '../../../components/page-header/PageHeader';
+import { ProjectCrumb } from './ProjectCrumb';
 
 export type FolderViewExceptionProps = Pick<
   UseQueryResult<FolderResource, StatusError>,
@@ -56,6 +57,8 @@ export const FolderViewException = (props: FolderViewExceptionProps): ReactEleme
     description = 'Please try again.';
   }
 
+  const message = isNotFound || isForbidden ? description : error?.message || description;
+
   return (
     <Stack
       spacing={2.5}
@@ -74,13 +77,13 @@ export const FolderViewException = (props: FolderViewExceptionProps): ReactEleme
         breadcrumb={
           <Breadcrumbs>
             <HomeLinkCrumb />
-            <LinkCrumb to={projectUrl}>{projectName}</LinkCrumb>
+            <ProjectCrumb projectName={projectName} />
           </Breadcrumbs>
         }
       />
 
       <Stack minHeight="200px" alignItems="center" justifyContent="center" spacing={2}>
-        <Typography color="text.secondary">{error?.message || description}</Typography>
+        <Typography color="text.secondary">{message}</Typography>
 
         <Stack direction="row" spacing={2}>
           {!isNotFound && !isForbidden && (

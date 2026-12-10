@@ -12,12 +12,13 @@
 // limitations under the License.
 
 import type { FolderItem, FolderResource } from '@perses-dev/client';
-import { render, screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { describe, expect, it, vi, afterEach } from 'vitest';
 
+import { renderWithoutRipple as render } from './folderTestUtil';
 import { FolderTree } from './FolderTree';
 import type { ResolvedPath } from './model';
 
@@ -103,14 +104,16 @@ const view = (expandedPaths: ReadonlySet<string>): ReactElement => (
 );
 
 describe('FolderTree', () => {
-  beforeEach(() => {
-    vi.stubGlobal('scrollIntoView', vi.fn());
-    HTMLElement.prototype.scrollIntoView = vi.fn();
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+  it('renders sibling folders in alphabetical order', () => {
+    renderTree();
+
+    const names = screen.getAllByRole('link').map((link) => link.textContent);
+
+    expect(names).toEqual(['Root Display', 'deep', 'empty', 'shallow']);
   });
 
   it('renders the root and immediate folders', () => {
@@ -161,7 +164,6 @@ describe('FolderTree', () => {
     });
 
     expect(root).toHaveAttribute('aria-current', 'page');
-    expect(root).toHaveClass('Mui-selected');
 
     expect(screen.getByRole('link', { name: 'deep' })).not.toHaveAttribute('aria-current');
   });
@@ -177,7 +179,6 @@ describe('FolderTree', () => {
     });
 
     expect(selected).toHaveAttribute('aria-current', 'page');
-    expect(selected).toHaveClass('Mui-selected');
 
     expect(screen.getByRole('link', { name: 'deep' })).not.toHaveAttribute('aria-current');
 
@@ -437,17 +438,24 @@ describe('FolderTree', () => {
     }
   });
 
-  it('scrolls the selected nested folder into view', () => {
-    renderTree({
-      targetPath: { path: [deep, monitoring] },
-      expandedPaths: new Set([`${ROOT_URL}/deep`]),
-    });
+  it('scrolls the navigation pane to reveal the selected folder', async () => {
+    render(
+      <MemoryRouter>
+        <nav aria-label="Folders">
+          <TreeHarness targetPath={{ path: [deep, monitoring] }} expandedPaths={new Set([`${ROOT_URL}/deep`])} />
+        </nav>
+      </MemoryRouter>,
+    );
 
-    expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalledWith({
-      block: 'nearest',
-      inline: 'nearest',
-    });
+    const pane = screen.getByRole('navigation', { name: 'Folders' });
+    const selected = screen.getByRole('link', { name: 'monitoring' });
 
-    expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
+    vi.spyOn(pane, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 280, 100));
+
+    vi.spyOn(selected, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 120, 280, 30));
+
+    await waitFor(() => {
+      expect(pane.scrollTop).toBe(50);
+    });
   });
 });

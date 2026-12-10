@@ -16,7 +16,7 @@ import { useMediaQuery } from '@mui/system';
 import type { FolderResource } from '@perses-dev/client';
 import ChevronDownIcon from 'mdi-material-ui/ChevronDown';
 import ChevronRightIcon from 'mdi-material-ui/ChevronRight';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 
 import PageHeader from '../../../components/page-header/PageHeader';
@@ -42,17 +42,14 @@ export const FolderBrowser = ({
 }: FolderBrowserProps): ReactElement => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
-  const [mobileTreeOpen, setMobileTreeOpen] = useState(false);
 
   const [toggled, setToggle] = useState<ReadonlyMap<string, boolean>>(() => new Map());
 
-  const activePaths = new Set<string>();
+  const pathSegments = useMemo(() => (resolvedPath?.path ?? []).map((item) => item.name), [resolvedPath]);
 
-  const pathSegments: string[] = [];
-  for (const item of resolvedPath?.path ?? []) {
-    pathSegments.push(item.name);
-    activePaths.add(getFolderUrl(projectName, folder.metadata.name, pathSegments));
-  }
+  const activePaths = new Set(
+    pathSegments.map((_, index) => getFolderUrl(projectName, folder.metadata.name, pathSegments.slice(0, index + 1))),
+  );
 
   const isPathExpanded = (pathUrl: string): boolean => {
     return toggled.get(pathUrl) ?? activePaths.has(pathUrl);
@@ -71,7 +68,19 @@ export const FolderBrowser = ({
   const items = selectedFolder ? (selectedFolder.items ?? []) : (folder.spec.items ?? []);
 
   const parentName = selectedFolder?.name ?? folder.spec.display?.name ?? folder.metadata.name;
+
   const parentUrl = getFolderUrl(projectName, folder.metadata.name, pathSegments);
+
+  const [treeOpenedAt, setTreeOpenedAt] = useState<string>();
+
+  const mobileTreeOpen = treeOpenedAt === parentUrl;
+
+  const [revealedUrl, setRevealedUrl] = useState(parentUrl);
+
+  if (revealedUrl !== parentUrl) {
+    setRevealedUrl(parentUrl);
+    setToggle((prev) => new Map([...prev].filter(([url]) => url === parentUrl || !activePaths.has(url))));
+  }
 
   return (
     <Stack
@@ -111,20 +120,20 @@ export const FolderBrowser = ({
           component="nav"
           aria-label="Folders"
           sx={{
+            maxHeight: { md: 'calc(100vh - 160px)' },
             width: { xs: '100%', md: 280, lg: 320, xl: 380 },
             flexShrink: 0,
             minWidth: 0,
             overflow: { xs: 'visible', md: 'auto' },
-            borderRight: { xs: 0, md: 1 },
-            borderBottom: { xs: 1, md: 0 },
-            borderColor: 'divider',
+            borderRight: { xs: 0, md: `1px solid ${theme.palette.divider}` },
+            borderBottom: { xs: `1px solid ${theme.palette.divider}`, md: 0 },
             p: 2,
           }}
         >
           {isMobile && (
             <Button
               fullWidth
-              onClick={() => setMobileTreeOpen((prev) => !prev)}
+              onClick={() => setTreeOpenedAt(mobileTreeOpen ? undefined : parentUrl)}
               aria-expanded={mobileTreeOpen}
               aria-controls="folder-tree"
               startIcon={mobileTreeOpen ? <ChevronDownIcon /> : <ChevronRightIcon />}
@@ -133,7 +142,15 @@ export const FolderBrowser = ({
               Folders
             </Button>
           )}
-          <Collapse id="folder-tree" in={!isMobile || mobileTreeOpen}>
+          <Collapse
+            id="folder-tree"
+            in={!isMobile || mobileTreeOpen}
+            onEntered={(node: HTMLElement) => {
+              if (isMobile) {
+                node.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+              }
+            }}
+          >
             <FolderTree
               isPathExpanded={isPathExpanded}
               toggleFolder={toggleFolder}

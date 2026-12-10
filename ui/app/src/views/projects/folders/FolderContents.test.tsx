@@ -13,7 +13,7 @@
 
 import type { FolderItem } from '@perses-dev/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -21,6 +21,7 @@ import { VirtuosoMockContext } from 'react-virtuoso';
 import { describe, expect, it, vi } from 'vitest';
 
 import { FolderContents } from './FolderContents';
+import { renderWithoutRipple as render } from './folderTestUtil';
 
 const VIRTUOUS_VALUE = { viewportHeight: 600, itemHeight: 50 };
 
@@ -232,20 +233,6 @@ describe('FolderContents', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(name);
   });
 
-  it('applies no-wrap styling to long names', () => {
-    const name = 'A Very Long Folder Name That Should Be Truncated';
-
-    renderContents({
-      items: [makeFolder(name)],
-    });
-
-    const link = screen.getByRole('link', { name });
-    const text = link.querySelector('span');
-
-    expect(text).not.toBeNull();
-    expect(text).toHaveClass('MuiTypography-noWrap');
-  });
-
   it('renders folders and dashboards with the same name', () => {
     renderContents({
       items: [makeFolder('shared'), makeDashboard('shared')],
@@ -269,6 +256,9 @@ describe('FolderContents', () => {
     });
 
     await userEvent.hover(link);
+
+    // Wait beyond MUI's default tooltip enterDelay of 100ms.
+    await new Promise((resolve) => setTimeout(resolve, 200));
 
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });

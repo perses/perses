@@ -15,6 +15,8 @@ import { Typography, Stack, Button } from '@mui/material';
 import type { ReactElement } from 'react';
 import { Link } from 'react-router-dom';
 
+import { parseFolderPath } from './folderPathUtil';
+
 export interface PathNotFoundProps {
   path: string;
   parentName: string;
@@ -22,21 +24,26 @@ export interface PathNotFoundProps {
 }
 
 export const PathNotFound = ({ path, parentName, parentUrl }: PathNotFoundProps): ReactElement => {
-  let decodedPath = path;
+  const parentDepth = parseFolderPath(parentUrl).nestedPath.split('/').filter(Boolean).length;
+
+  const missingSegment = path.split('/').filter(Boolean)[parentDepth] ?? path;
+
+  let missingName = missingSegment;
 
   try {
-    decodedPath = decodeURIComponent(path);
+    missingName = decodeURIComponent(missingSegment);
   } catch {
-    // Preserve the original path if encoding is malformed.
+    // Preserve the original segment if encoding is malformed.
   }
 
   return (
     <Stack width="100%" minHeight="200px" alignItems="center" justifyContent="center" spacing={2}>
-      <Typography variant="h2" component="h2">
+      <Typography variant="subtitle1" component="h2" fontWeight={600}>
         Path not found
       </Typography>
-
-      <Typography color="text.secondary">The path {decodedPath} could not be found.</Typography>
+      <Typography color="text.secondary">
+        {parentName} has no folder named "{missingName}".
+      </Typography>
 
       <Button component={Link} to={parentUrl} variant="outlined">
         Back to {parentName}

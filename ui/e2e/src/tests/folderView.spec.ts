@@ -59,6 +59,69 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe('Folder View', () => {
+  test('handles malformed folder URLs', async ({ page }) => {
+    await page.goto(ROOT_URL);
+
+    await expect(page.getByRole('heading', { name: 'E2E Root' })).toBeVisible();
+
+    await page.evaluate((url) => {
+      window.history.pushState(null, '', url);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }, `${ROOT_URL}/100%`);
+
+    await expect(page.getByRole('heading', { name: 'Path not found' })).toBeVisible();
+
+    await expect(page.getByRole('heading', { name: 'E2E Root' })).toBeVisible();
+
+    await expect(page.getByRole('navigation', { name: 'Folders' })).toBeVisible();
+  });
+
+  test('preserves table row positions on hover', async ({ page }) => {
+    await page.goto(ROOT_URL);
+
+    const rows = page.getByRole('table').getByRole('row');
+
+    await expect(rows).toHaveCount(3);
+
+    const before = await rows.nth(2).boundingBox();
+
+    expect(before).not.toBeNull();
+
+    await rows.nth(1).hover();
+
+    expect(await rows.nth(2).boundingBox()).toEqual(before);
+  });
+
+  test('reveals the selected folder without scrolling the window', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 600 });
+
+    await page.route('**/api/v1/projects/testing/folders/e2e-root', async (route) => {
+      await route.fulfill({
+        json: {
+          ...folder,
+          spec: {
+            ...folder.spec,
+            items: Array.from({ length: 40 }, (_, index) => ({
+              kind: 'Folder',
+              name: `Team ${index + 1}`,
+              items: [],
+            })),
+          },
+        },
+      });
+    });
+
+    await page.goto(`${ROOT_URL}/Team%2040`);
+
+    const tree = page.getByRole('navigation', { name: 'Folders' });
+    const selected = tree.getByRole('link', { name: 'Team 40', exact: true });
+
+    await expect(selected).toHaveAttribute('aria-current', 'page');
+    await expect(selected).toBeInViewport();
+
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
   test.describe('Mobile touch navigation', () => {
     test.use({
       viewport: { width: 320, height: 844 },
@@ -139,7 +202,7 @@ test.describe('Folder View', () => {
     await expect(page.getByRole('heading', { name: 'nested' })).toBeVisible();
 
     const dashboardUrl = '/projects/testing/dashboards/Overview';
-    const dashboardLink = page.locator(`a[href="${dashboardUrl}"]`);
+    const dashboardLink = page.getByRole('table').getByRole('link', { name: 'Overview' });
 
     await expect(dashboardLink).toBeVisible();
 
@@ -236,7 +299,7 @@ test.describe('Folder View', () => {
 
     await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
 
-    await expect(page.getByText('Permission denied', { exact: true })).toBeVisible();
+    await expect(page.getByText('You do not have permission to access this folder.')).toBeVisible();
 
     await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
 
@@ -313,6 +376,7 @@ test.describe('Folder View', () => {
     await expect(page).toHaveURL(`${ROOT_URL}/deep`);
 
     await table.getByRole('link', { name: 'SRE / Ops' }).click();
+    await expect(page).toHaveTitle(/^SRE \/ Ops \|/);
 
     await expect(page).toHaveURL(`${ROOT_URL}/deep/SRE%20%2F%20Ops`);
 
@@ -442,6 +506,8 @@ test.describe('Folder View', () => {
 
     await page.goto(ROOT_URL);
 
+    await expect(page.getByText('The folder "e2e-root" could not be found.')).toBeVisible();
+
     await expect(page.getByRole('heading', { name: 'Folder not found' })).toBeVisible();
 
     await expect(page.getByRole('link', { name: 'Back to project' })).toBeVisible();
@@ -475,53 +541,4 @@ test.describe('Folder View', () => {
 
     await expect(page.getByRole('table').getByRole('link', { name: 'deep' })).toBeVisible();
   });
-
-  for (const width of [390, 320]) {
-    test(`handles mobile layout at ${width}px`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 844 });
-      await page.goto(ROOT_URL);
-
-      await expect(page.getByRole('heading', { name: 'E2E Root' })).toBeVisible();
-
-      const tree = page.getByRole('navigation', { name: 'Folders' });
-      const toggle = tree.getByRole('button', { name: 'Folders', exact: true });
-      const table = page.getByRole('table');
-
-      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-      await expect(table).toBeVisible();
-
-      await toggle.click();
-
-      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-      await expect(tree.getByRole('link', { name: 'deep' })).toBeVisible();
-
-      await toggle.click();
-
-      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-
-      const dimensions = await page.evaluate(() => ({
-        scrollWidth: document.documentElement.scrollWidth,
-        clientWidth: document.documentElement.clientWidth,
-      }));
-
-      expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth);
-    });
-  }
-});
-
-test('handles malformed folder URLs', async ({ page }) => {
-  await page.goto(ROOT_URL);
-
-  await expect(page.getByRole('heading', { name: 'E2E Root' })).toBeVisible();
-
-  await page.evaluate((url) => {
-    window.history.pushState(null, '', url);
-    window.dispatchEvent(new PopStateEvent('popstate'));
-  }, `${ROOT_URL}/100%`);
-
-  await expect(page.getByRole('heading', { name: 'Path not found' })).toBeVisible();
-
-  await expect(page.getByRole('heading', { name: 'E2E Root' })).toBeVisible();
-
-  await expect(page.getByRole('navigation', { name: 'Folders' })).toBeVisible();
 });

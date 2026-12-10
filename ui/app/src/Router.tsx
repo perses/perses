@@ -53,7 +53,7 @@ import DelegatedAuthnErrorView from './views/auth/DelegatedAuthnErrorView';
 import SignInView from './views/auth/SignInView';
 import SignUpView from './views/auth/SignUpView';
 import HomeView from './views/home/HomeView';
-import { parseFolderPath } from './views/projects/folder/folderPathUtil';
+import { parseFolderPath } from './views/projects/folders/folderPathUtil';
 
 // Other routes are lazy-loaded for code-splitting
 const ImportView = lazy(() => import('./views/import/ImportView'));
@@ -67,7 +67,7 @@ const ExploreView = lazy(() => import('./views/explore/ExploreView'));
 const CreateEphemeralDashboardView = lazy(() => import('./views/projects/dashboards/CreateEphemeralDashboardView'));
 const EphemeralDashboardView = lazy(() => import('./views/projects/dashboards/EphemeralDashboardView'));
 const ProfileView = lazy(() => import('./views/profile/ProfileView'));
-const FolderView = lazy(() => import('./views/projects/folder/FolderView'));
+const FolderView = lazy(() => import('./views/projects/folders/FolderView'));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -122,8 +122,16 @@ const router = createBrowserRouter(
           path: '',
           element: <RequireAuth />,
           children: [
-            { index: true, Component: HomeView, handle: { title: 'Home' } satisfies PageTitleHandle },
-            { path: ProfileRoute, Component: ProfileView, handle: { title: 'Profile' } satisfies PageTitleHandle },
+            {
+              index: true,
+              Component: HomeView,
+              handle: { title: 'Home' } satisfies PageTitleHandle,
+            },
+            {
+              path: ProfileRoute,
+              Component: ProfileView,
+              handle: { title: 'Profile' } satisfies PageTitleHandle,
+            },
             {
               path: AdminRoute,
               handle: { title: 'Administration' } satisfies PageTitleHandle,
@@ -132,9 +140,21 @@ const router = createBrowserRouter(
                 { path: ':tab', Component: AdminView },
               ],
             },
-            { path: ConfigRoute, Component: ConfigView, handle: { title: 'Configuration' } satisfies PageTitleHandle },
-            { path: ImportRoute, Component: ImportView, handle: { title: 'Import' } satisfies PageTitleHandle },
-            { path: ProjectRoute, Component: ProjectView, handle: { title: 'Projects' } satisfies PageTitleHandle },
+            {
+              path: ConfigRoute,
+              Component: ConfigView,
+              handle: { title: 'Configuration' } satisfies PageTitleHandle,
+            },
+            {
+              path: ImportRoute,
+              Component: ImportView,
+              handle: { title: 'Import' } satisfies PageTitleHandle,
+            },
+            {
+              path: ProjectRoute,
+              Component: ProjectView,
+              handle: { title: 'Projects' } satisfies PageTitleHandle,
+            },
             {
               path: ExploreRoute,
               handle: { title: 'Explore' } satisfies PageTitleHandle,
@@ -148,13 +168,17 @@ const router = createBrowserRouter(
                 { index: true, element: <Navigate to="/" replace /> },
                 {
                   path: `:projectName`,
-                  handle: { title: ({ projectName }): string | undefined => projectName } satisfies PageTitleHandle,
+                  handle: {
+                    title: ({ projectName }): string | undefined => projectName,
+                  } satisfies PageTitleHandle,
                   children: [
                     { index: true, Component: ProjectView },
                     {
                       path: 'dashboard/new',
                       Component: CreateDashboardView,
-                      handle: { title: 'New Dashboard' } satisfies PageTitleHandle,
+                      handle: {
+                        title: 'New Dashboard',
+                      } satisfies PageTitleHandle,
                     },
                     {
                       path: 'dashboards/:dashboardName',
@@ -165,9 +189,16 @@ const router = createBrowserRouter(
                     },
                     {
                       path: 'ephemeraldashboard/new',
-                      handle: { title: 'New Ephemeral Dashboard' } satisfies PageTitleHandle,
+                      handle: {
+                        title: 'New Ephemeral Dashboard',
+                      } satisfies PageTitleHandle,
                       element: <RequireEphemeralDashboardEnabled />,
-                      children: [{ index: true, Component: CreateEphemeralDashboardView }],
+                      children: [
+                        {
+                          index: true,
+                          Component: CreateEphemeralDashboardView,
+                        },
+                      ],
                     },
                     {
                       path: 'ephemeraldashboards/:ephemeralDashboardName',
@@ -228,7 +259,9 @@ const router = createBrowserRouter(
             },
             {
               path: DelegatedAuthnErrorRoute,
-              handle: { title: 'Authentication Error' } satisfies PageTitleHandle,
+              handle: {
+                title: 'Authentication Error',
+              } satisfies PageTitleHandle,
               element: <RequireAuthEnabled />,
               children: [{ index: true, Component: DelegatedAuthnErrorView }],
             },

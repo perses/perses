@@ -20,6 +20,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 import { getFolderUrl } from './folderPathUtil';
+import { compareFolderItems } from './folderSortUtil';
 import type { ResolvedPath } from './model';
 import { TruncatedNameTooltip } from './TruncatedNameTooltip';
 
@@ -36,7 +37,24 @@ const STACK_SPACING = { xs: 0.5, md: 0 };
 const ITEM_BUTTON_MIN_HEIGHT = { xs: 44, md: 36 };
 
 const scrollSelectedIntoView = (element: HTMLElement | null): void => {
-  element?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  // Measure in the next frame, once the window scroll has settled.
+  requestAnimationFrame(() => {
+    const pane = element?.closest<HTMLElement>('nav');
+
+    if (!element || !pane) {
+      return;
+    }
+
+    const paneRect = pane.getBoundingClientRect();
+    const visibleBottom = Math.min(paneRect.bottom, window.innerHeight);
+    const { top, bottom } = element.getBoundingClientRect();
+
+    if (bottom > visibleBottom) {
+      pane.scrollTop += bottom - visibleBottom;
+    } else if (top < paneRect.top) {
+      pane.scrollTop -= paneRect.top - top;
+    }
+  });
 };
 
 interface FolderTreeItemsProps {
@@ -64,9 +82,10 @@ export const FolderTreeItems = ({
 }: FolderTreeItemsProps): ReactNode => {
   const seen = new Map<string, number>();
   return (
-    <>
+    <Box component="ul" role="list" sx={{ listStyle: 'none', m: 0, p: 0 }}>
       {items
         .filter((item) => item.kind === 'Folder')
+        .toSorted(compareFolderItems)
         .map((item) => {
           const path = [...parentPath, item.name];
           const url = getFolderUrl(projectName, rootFolder, path);
@@ -84,7 +103,7 @@ export const FolderTreeItems = ({
           const hasChildren = item.items?.some((child) => child.kind === 'Folder') ?? false;
 
           return (
-            <Box key={key}>
+            <Box component="li" key={key}>
               <Stack direction="row" alignItems="center" spacing={STACK_SPACING} sx={{ pl: depth * 2, minWidth: 0 }}>
                 {hasChildren ? (
                   <IconButton
@@ -154,7 +173,7 @@ export const FolderTreeItems = ({
             </Box>
           );
         })}
-    </>
+    </Box>
   );
 };
 
@@ -176,49 +195,51 @@ export const FolderTree = ({
   const rootName = folder.spec.display?.name ?? folder.metadata.name;
 
   return (
-    <Box sx={{ width: '100%', minWidth: 0 }}>
-      <Stack direction="row" alignItems="center" spacing={STACK_SPACING}>
-        <Box sx={{ width: CHEVRON_SIZE, flexShrink: 0 }} />
-        <TruncatedNameTooltip title={rootName} placement={isMobile ? 'bottom-start' : 'right'}>
-          <ListItemButton
-            component={Link}
-            ref={isRootSelected && !isMobile ? scrollSelectedIntoView : undefined}
-            to={rootUrl}
-            selected={isRootSelected}
-            aria-current={isRootSelected ? 'page' : undefined}
-            sx={{
-              flex: 1,
-              minWidth: 0,
-              minHeight: ITEM_BUTTON_MIN_HEIGHT,
-              px: 0.5,
-              py: 0.5,
-              gap: 1,
-              borderRadius: 1,
-              '&.Mui-focusVisible': {
-                outline: (muiTheme) => `2px solid ${muiTheme.palette.primary.main}`,
-                outlineOffset: '-2px',
-              },
-            }}
-          >
-            <FolderOutlineIcon fontSize="small" />
-            <Typography data-folder-name noWrap sx={{ color: 'text.primary', minWidth: 0, flex: 1 }} variant="body2">
-              {folder.spec.display?.name ?? folder.metadata.name}
-            </Typography>
-          </ListItemButton>
-        </TruncatedNameTooltip>
-      </Stack>
+    <Box component="ul" role="list" sx={{ width: '100%', minWidth: 0, listStyle: 'none', m: 0, p: 0 }}>
+      <Box component="li">
+        <Stack direction="row" alignItems="center" spacing={STACK_SPACING}>
+          <Box sx={{ width: CHEVRON_SIZE, flexShrink: 0 }} />
+          <TruncatedNameTooltip title={rootName} placement={isMobile ? 'bottom-start' : 'right'}>
+            <ListItemButton
+              component={Link}
+              ref={isRootSelected && !isMobile ? scrollSelectedIntoView : undefined}
+              to={rootUrl}
+              selected={isRootSelected}
+              aria-current={isRootSelected ? 'page' : undefined}
+              sx={{
+                flex: 1,
+                minWidth: 0,
+                minHeight: ITEM_BUTTON_MIN_HEIGHT,
+                px: 0.5,
+                py: 0.5,
+                gap: 1,
+                borderRadius: 1,
+                '&.Mui-focusVisible': {
+                  outline: (muiTheme) => `2px solid ${muiTheme.palette.primary.main}`,
+                  outlineOffset: '-2px',
+                },
+              }}
+            >
+              <FolderOutlineIcon fontSize="small" />
+              <Typography data-folder-name noWrap sx={{ color: 'text.primary', minWidth: 0, flex: 1 }} variant="body2">
+                {folder.spec.display?.name ?? folder.metadata.name}
+              </Typography>
+            </ListItemButton>
+          </TruncatedNameTooltip>
+        </Stack>
 
-      <FolderTreeItems
-        items={folder.spec.items ?? []}
-        cursor={cursor}
-        depth={1}
-        projectName={projectName}
-        rootFolder={folder.metadata.name}
-        parentPath={[]}
-        isPathExpanded={isPathExpanded}
-        toggleFolder={toggleFolder}
-        isMobile={isMobile}
-      />
+        <FolderTreeItems
+          items={folder.spec.items ?? []}
+          cursor={cursor}
+          depth={1}
+          projectName={projectName}
+          rootFolder={folder.metadata.name}
+          parentPath={[]}
+          isPathExpanded={isPathExpanded}
+          toggleFolder={toggleFolder}
+          isMobile={isMobile}
+        />
+      </Box>
     </Box>
   );
 };
