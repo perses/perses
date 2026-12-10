@@ -86,7 +86,7 @@ var benchProxyConfig = func() config.HTTPProxyConfig {
 	return c
 }()
 
-func benchServeOnce(e *echo.Echo, server *httptest.Server, secret *v1.SecretSpec, cache *TransportCache, guard *netguard.Guard, transportKey string, credentials *AWSCredentialsCache) error {
+func benchServeOnce(e *echo.Echo, server *httptest.Server, secret *v1.SecretSpec, cache *TransportCache, guard *netguard.Guard, transportKey string) error {
 	// A new Proxy is created for each request, like newProxy does.
 	h := &Proxy{
 		Config:       &datasourceHTTP.Config{URL: common.MustParseURL(server.URL)},
@@ -96,10 +96,6 @@ func benchServeOnce(e *echo.Echo, server *httptest.Server, secret *v1.SecretSpec
 		ProxyConfig:  benchProxyConfig,
 		Guard:        guard,
 		TransportKey: transportKey,
-	}
-	if credentials != nil {
-		h.AWSCredentials = credentials
-		h.CredentialsKey = "global/aws"
 	}
 	req := httptest.NewRequest(http.MethodGet, "http://perses.example.com/proxy/globaldatasources/prometheus/api/v1/query", nil)
 	rec := httptest.NewRecorder()
@@ -153,7 +149,7 @@ func BenchmarkHTTPProxy_serve(b *testing.B) {
 				iterations := 0
 				b.ReportAllocs()
 				for b.Loop() {
-					if err := benchServeOnce(e, server, secret, cache, guard, mode.transportKey, nil); err != nil {
+					if err := benchServeOnce(e, server, secret, cache, guard, mode.transportKey); err != nil {
 						b.Fatal(err)
 					}
 					iterations++
@@ -174,7 +170,7 @@ func BenchmarkHTTPProxy_serve(b *testing.B) {
 				b.ReportAllocs()
 				b.RunParallel(func(pb *testing.PB) {
 					for pb.Next() {
-						if err := benchServeOnce(e, server, secret, cache, guard, mode.transportKey, nil); err != nil {
+						if err := benchServeOnce(e, server, secret, cache, guard, mode.transportKey); err != nil {
 							b.Error(err)
 							return
 						}
@@ -184,44 +180,5 @@ func BenchmarkHTTPProxy_serve(b *testing.B) {
 				b.ReportMetric(float64(newConns.Load())/float64(iterations.Load()), "conns/op")
 			})
 		}
-	}
-}
-
-// BenchmarkHTTPProxy_serve_sigv4 measures the cost of the SigV4 signature (static key, credentials cached by secret)
-// on top of the proxying of a request, in the same two modes as BenchmarkHTTPProxy_serve. It is a separate benchmark
-// so the existing cases can be compared as they are with a base without SigV4 support.
-//
-//	go test ./internal/api/impl/proxy/http/ -run '^$' -bench BenchmarkHTTPProxy_serve_sigv4
-func BenchmarkHTTPProxy_serve_sigv4(b *testing.B) {
-	setAWSIsolatedEnv(b)
-	for _, mode := range []struct {
-		name         string
-		transportKey string
-	}{
-		{name: "new-transport-per-request", transportKey: ""},
-		{name: "cached-transport", transportKey: "global/prometheus"},
-	} {
-		keepAlive := len(mode.transportKey) > 0
-		b.Run("http/"+mode.name+"/sequential", func(b *testing.B) {
-			server, newConns := newBenchServer(false, keepAlive)
-			defer server.Close()
-			secret := &v1.SecretSpec{SigV4: &secretModel.SigV4{
-				Region: "eu-west-3", ServiceName: "monitoring", AccessKey: "AKIDBENCH", SecretKey: "bench-secret",
-			}}
-			cache := NewTransportCache()
-			defer closeCachedTransports(cache)
-			credentials := NewAWSCredentialsCache()
-			e := echo.New()
-			guard := proxytest.NewLoopbackGuard(b)
-			iterations := 0
-			b.ReportAllocs()
-			for b.Loop() {
-				if err := benchServeOnce(e, server, secret, cache, guard, mode.transportKey, credentials); err != nil {
-					b.Fatal(err)
-				}
-				iterations++
-			}
-			b.ReportMetric(float64(newConns.Load())/float64(iterations), "conns/op")
-		})
 	}
 }

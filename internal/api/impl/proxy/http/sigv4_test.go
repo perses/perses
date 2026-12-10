@@ -23,10 +23,9 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+	"github.com/perses/perses/internal/api/impl/proxy/proxytest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -93,55 +92,6 @@ func newTestSigV4Request(t *testing.T, method, url, body string) *http.Request {
 	return req
 }
 
-// requireValidSigV4 verifies the SigV4 signature of a request, whatever its origin: sent by a client
-// (absolute URL) or received by an httptest server (the URL has no host, which is in req.Host).
-// body is the exact body that has been sent. The headers declared in SignedHeaders are the only ones considered,
-// since transports and servers add or remove others (Accept-Encoding, Content-Length, ...).
-// The signature is recomputed with the AWS signer at the time of X-Amz-Date, and compared to the Authorization header.
-func requireValidSigV4(t *testing.T, req *http.Request, body []byte, creds aws.Credentials, service, region string) {
-	t.Helper()
-	authorization := req.Header.Get("Authorization")
-	require.NotEmpty(t, authorization, "the request is not signed")
-
-	signedHeaders := map[string]bool{}
-	for _, field := range strings.Split(authorization, ", ") {
-		if list, found := strings.CutPrefix(field, "SignedHeaders="); found {
-			for _, name := range strings.Split(list, ";") {
-				signedHeaders[name] = true
-			}
-		}
-	}
-	require.NotEmpty(t, signedHeaders, "no SignedHeaders in %q", authorization)
-
-	signingTime, err := time.Parse("20060102T150405Z", req.Header.Get("X-Amz-Date"))
-	require.NoError(t, err)
-
-	verify := req.Clone(t.Context())
-	verify.Body = nil
-	verify.Header = http.Header{}
-	for name, values := range req.Header {
-		if signedHeaders[strings.ToLower(name)] {
-			verify.Header[name] = append([]string(nil), values...)
-		}
-	}
-	verify.Header.Del("Authorization")
-	verify.Header.Del("X-Amz-Date")
-	// The token carried by the request must be the one of the credentials: present with a session token, absent without.
-	require.Equal(t, creds.SessionToken, req.Header.Get("X-Amz-Security-Token"))
-	verify.Header.Del("X-Amz-Security-Token") // set again by the signer when the credentials have a session token
-	if verify.URL.Host == "" {
-		verify.URL.Host = req.Host
-	}
-	if verify.URL.Scheme == "" {
-		verify.URL.Scheme = "https"
-	}
-	verify.Host = req.Host
-
-	hash := sha256Hex(body)
-	require.NoError(t, v4.NewSigner().SignHTTP(t.Context(), creds, verify, hash, service, region, signingTime))
-	require.Equal(t, verify.Header.Get("Authorization"), authorization)
-}
-
 func signedHeadersOf(t *testing.T, req *http.Request) []string {
 	t.Helper()
 	for _, field := range strings.Split(req.Header.Get("Authorization"), ", ") {
@@ -179,7 +129,7 @@ func TestSigV4RoundTripper_signs(t *testing.T) {
 	replayed, err := io.ReadAll(replay)
 	require.NoError(t, err)
 	assert.Equal(t, body, string(replayed))
-	requireValidSigV4(t, sent, []byte(body), testSigV4Credentials, "monitoring", "eu-west-3")
+	proxytest.RequireValidSigV4(t, sent, []byte(body), testSigV4Credentials, "monitoring", "eu-west-3")
 
 	// the request of the caller is left untouched
 	assert.Empty(t, req.Header.Get("Authorization"))
@@ -195,7 +145,7 @@ func TestSigV4RoundTripper_replacesCallerAuthorization(t *testing.T) {
 	_, err := rt.RoundTrip(req)
 	require.NoError(t, err)
 	assert.Len(t, next.req.Header.Values("Authorization"), 1)
-	requireValidSigV4(t, next.req, []byte("{}"), testSigV4Credentials, "monitoring", "eu-west-3")
+	proxytest.RequireValidSigV4(t, next.req, []byte("{}"), testSigV4Credentials, "monitoring", "eu-west-3")
 	assert.Equal(t, "Bearer caller", req.Header.Get("Authorization"))
 }
 
@@ -208,7 +158,7 @@ func TestSigV4RoundTripper_query(t *testing.T) {
 	_, err := rt.RoundTrip(req)
 	require.NoError(t, err)
 	assert.Equal(t, "query=up&time=1", next.req.URL.RawQuery)
-	requireValidSigV4(t, next.req, nil, testSigV4Credentials, "aps", "us-east-1")
+	proxytest.RequireValidSigV4(t, next.req, nil, testSigV4Credentials, "aps", "us-east-1")
 }
 
 func TestSigV4RoundTripper_bodyLimit(t *testing.T) {
@@ -263,7 +213,7 @@ func TestSigV4RoundTripper_noBody(t *testing.T) {
 	assert.Nil(t, next.req.Body)
 	assert.Zero(t, next.req.ContentLength)
 	assert.Contains(t, next.req.Header.Get("Authorization"), "Signature=")
-	requireValidSigV4(t, next.req, nil, testSigV4Credentials, "aps", "eu-west-3")
+	proxytest.RequireValidSigV4(t, next.req, nil, testSigV4Credentials, "aps", "eu-west-3")
 	assert.Equal(t, emptyPayloadHash, sha256Hex(nil))
 }
 
@@ -303,7 +253,7 @@ func TestSigV4RoundTripper_sessionToken(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "temporary-token", next.req.Header.Get("X-Amz-Security-Token"))
 	assert.Contains(t, signedHeadersOf(t, next.req), "x-amz-security-token")
-	requireValidSigV4(t, next.req, []byte("{}"), creds, "monitoring", "eu-west-3")
+	proxytest.RequireValidSigV4(t, next.req, []byte("{}"), creds, "monitoring", "eu-west-3")
 }
 
 func TestSigV4RoundTripper_uberTraceID(t *testing.T) {
@@ -316,7 +266,7 @@ func TestSigV4RoundTripper_uberTraceID(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "abc:def:0:1", next.req.Header.Get("Uber-Trace-Id"))
 	assert.NotContains(t, signedHeadersOf(t, next.req), "uber-trace-id")
-	requireValidSigV4(t, next.req, []byte("{}"), testSigV4Credentials, "monitoring", "eu-west-3")
+	proxytest.RequireValidSigV4(t, next.req, []byte("{}"), testSigV4Credentials, "monitoring", "eu-west-3")
 	assert.Equal(t, "abc:def:0:1", req.Header.Get("Uber-Trace-Id"))
 }
 
@@ -342,7 +292,7 @@ func TestSigV4RoundTripper_path(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, next.req.URL.Path)
 			assert.Equal(t, tt.in, req.URL.Path, "the caller's URL must not be modified")
-			requireValidSigV4(t, next.req, nil, testSigV4Credentials, "aps", "eu-west-3")
+			proxytest.RequireValidSigV4(t, next.req, nil, testSigV4Credentials, "aps", "eu-west-3")
 		})
 	}
 }
@@ -365,7 +315,7 @@ func TestRequireValidSigV4_serverSide(t *testing.T) {
 	require.NoError(t, resp.Body.Close())
 
 	require.NotNil(t, received)
-	requireValidSigV4(t, received, receivedBody, testSigV4Credentials, "monitoring", "eu-west-3")
+	proxytest.RequireValidSigV4(t, received, receivedBody, testSigV4Credentials, "monitoring", "eu-west-3")
 }
 
 // Two secrets with the same access key ID must not share a signing key (the SDK caches derived keys without the secret).
@@ -383,8 +333,8 @@ func TestSigV4RoundTripper_signerNotShared(t *testing.T) {
 	first := send(testSigV4Credentials)
 	second := send(other)
 
-	requireValidSigV4(t, first, []byte("{}"), testSigV4Credentials, "monitoring", "eu-west-3")
-	requireValidSigV4(t, second, []byte("{}"), other, "monitoring", "eu-west-3")
+	proxytest.RequireValidSigV4(t, first, []byte("{}"), testSigV4Credentials, "monitoring", "eu-west-3")
+	proxytest.RequireValidSigV4(t, second, []byte("{}"), other, "monitoring", "eu-west-3")
 	assert.NotEqual(t, signatureOf(first), signatureOf(second))
 }
 

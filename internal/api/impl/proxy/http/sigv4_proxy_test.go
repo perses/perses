@@ -133,7 +133,7 @@ func TestHTTPProxy_serve_sigV4(t *testing.T) {
 	assert.Equal(t, sigV4TestBody, string(body))
 	assert.Contains(t, got.Header.Get("Authorization"), "Credential=AKIDSTATIC/")
 	assert.Equal(t, "application/x-amz-json-1.0", got.Header.Get("Content-Type"))
-	requireValidSigV4(t, got, body, aws.Credentials{AccessKeyID: "AKIDSTATIC", SecretAccessKey: "static-secret"}, sigV4TestService, sigV4TestRegion)
+	proxytest.RequireValidSigV4(t, got, body, aws.Credentials{AccessKeyID: "AKIDSTATIC", SecretAccessKey: "static-secret"}, sigV4TestService, sigV4TestRegion)
 }
 
 func TestHTTPProxy_serve_sigV4Tracing(t *testing.T) {
@@ -150,7 +150,7 @@ func TestHTTPProxy_serve_sigV4Tracing(t *testing.T) {
 	assert.NotEmpty(t, got.Header.Get("traceparent"))
 	// The tracing wraps the signature: the trace header is signed.
 	assert.Contains(t, signedHeadersOf(t, got), "traceparent")
-	requireValidSigV4(t, got, body, aws.Credentials{AccessKeyID: "AKIDSTATIC", SecretAccessKey: "static-secret"}, sigV4TestService, sigV4TestRegion)
+	proxytest.RequireValidSigV4(t, got, body, aws.Credentials{AccessKeyID: "AKIDSTATIC", SecretAccessKey: "static-secret"}, sigV4TestService, sigV4TestRegion)
 }
 
 func TestHTTPProxy_serve_sigV4ReplacesCallerAuthorization(t *testing.T) {
@@ -194,7 +194,7 @@ func TestHTTPProxy_serve_sigV4DefaultCredentials(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code)
 		got, body := d.last(t)
 		assert.Contains(t, got.Header.Get("Authorization"), "Credential=AKIDSERVER/")
-		requireValidSigV4(t, got, body, aws.Credentials{AccessKeyID: "AKIDSERVER", SecretAccessKey: "server-secret"}, sigV4TestService, sigV4TestRegion)
+		proxytest.RequireValidSigV4(t, got, body, aws.Credentials{AccessKeyID: "AKIDSERVER", SecretAccessKey: "server-secret"}, sigV4TestService, sigV4TestRegion)
 	})
 }
 
@@ -282,7 +282,7 @@ func TestHTTPProxy_serve_sigV4SharesCredentials(t *testing.T) {
 	}
 	assert.Equal(t, int32(1), calls.Load())
 	got, body := d.last(t)
-	requireValidSigV4(t, got, body, aws.Credentials{AccessKeyID: "ASIAASSUMED", SecretAccessKey: "assumedsecret", SessionToken: "assumedtoken"}, sigV4TestService, sigV4TestRegion)
+	proxytest.RequireValidSigV4(t, got, body, aws.Credentials{AccessKeyID: "ASIAASSUMED", SecretAccessKey: "assumedsecret", SessionToken: "assumedtoken"}, sigV4TestService, sigV4TestRegion)
 }
 
 // A secret key file rotated in place is used by the very next request: the settings are computed for each request.
@@ -303,7 +303,7 @@ func TestHTTPProxy_serve_sigV4RotatedSecretKeyFile(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, http.StatusOK, rec.Code)
 		got, body := d.last(t)
-		requireValidSigV4(t, got, body, aws.Credentials{AccessKeyID: "AKIDSTATIC", SecretAccessKey: secretKey}, sigV4TestService, sigV4TestRegion)
+		proxytest.RequireValidSigV4(t, got, body, aws.Credentials{AccessKeyID: "AKIDSTATIC", SecretAccessKey: secretKey}, sigV4TestService, sigV4TestRegion)
 	}
 }
 
