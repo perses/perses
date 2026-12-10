@@ -177,7 +177,8 @@ cors: <CORS config> # Optional
 content_security_policy: <Content Security Policy config> # Optional
 
 # List of absolute directories from which Secrets and GlobalSecrets are allowed to read files
-# (basicAuth.passwordFile, authorization.credentialsFile, oauth.clientSecretFile, tlsConfig.caFile/certFile/keyFile).
+# (basicAuth.passwordFile, authorization.credentialsFile, oauth.clientSecretFile, sigv4.secretKeyFile,
+# tlsConfig.caFile/certFile/keyFile).
 # Symlinks are resolved, and the file must remain inside one of these directories.
 # When empty (default), any file reference in a Secret or GlobalSecret is rejected.
 # This prevents users allowed to create secrets from exfiltrating arbitrary files from the Perses server.
@@ -973,7 +974,9 @@ max_timeout: <duration> | default = default_timeout # Optional
 sigv4: # Optional
   # When true, a sigv4 secret without accessKey signs the requests with the AWS identity of the Perses server
   # (default AWS credential chain, including to assume the roleArn of the secret).
-  # Be careful: every user able to create a secret and a datasource can then act with this identity.
+  # Be careful: every user able to create a secret and a datasource can then act with this identity, and assume any role
+  # it is allowed to assume (unless the trust policy of the role requires an external ID they don't know).
+  # Only enable it if this identity has no more permissions than what these users are allowed to access.
   # When false, such a datasource is refused with a 403.
   allow_default_credentials: <boolean> | default = false # Optional
 

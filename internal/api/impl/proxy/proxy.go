@@ -287,15 +287,15 @@ func (e *endpoint) newProxy(datasourceName, projectName, transportKey string, sp
 	switch kind {
 	case datasourceHTTP.ProxyKindName:
 		httpConfig := cfg.(*datasourceHTTP.Config)
+		var credentialsKeyOfSecret string
 		if len(httpConfig.Secret) > 0 {
 			scrt, err = loadSecret(httpConfig.Secret)
 			if err != nil {
 				return nil, err
 			}
-		}
-		var credentialsKeyOfSecret string
-		if len(httpConfig.Secret) > 0 {
-			credentialsKeyOfSecret = credentialsKey(projectName, httpConfig.Secret)
+			if scrt.SigV4 != nil {
+				credentialsKeyOfSecret = credentialsKey(projectName, httpConfig.Secret)
+			}
 		}
 		pr, buildErr = httpproxy.New(httpproxy.Proxy{
 			Config:                     httpConfig,

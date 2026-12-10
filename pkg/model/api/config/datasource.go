@@ -107,7 +107,9 @@ const DefaultSigV4MaxBodyBytes int64 = 4 << 20
 type SigV4ProxyConfig struct {
 	// AllowDefaultCredentials lets a sigv4 secret without access key sign the requests with the AWS identity of the
 	// Perses server (default credential chain, including to assume a role).
-	// Every user able to create a secret and a datasource can then use this identity: enable it only when it is intended.
+	// Every user able to create a secret and a datasource can then use this identity, and assume any role it is allowed
+	// to assume (unless the trust policy of the role requires an external ID they don't know): enable it only when it is intended.
+	// Only enable it if this identity has no more permissions than what these users are allowed to access.
 	// Default: false
 	AllowDefaultCredentials bool `json:"allow_default_credentials" yaml:"allow_default_credentials"`
 	// MaxBodyBytes is the largest request body a sigv4 datasource accepts.

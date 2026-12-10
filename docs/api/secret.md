@@ -145,7 +145,8 @@ NOTE: The calls made to retrieve the credentials (for example STS `AssumeRole` o
 through the datasource proxy network guard. See the
 [DatasourceProxy config](../configuration/configuration.md#datasourceproxy-config) for the details.
 
-NOTE: A secret with `sigv4` can't be edited from the UI yet. Use the API, `percli` or the provisioning.
+WARNING: The UI secret editor doesn't support `sigv4` yet. Opening a sigv4 secret in it and saving it drops the `sigv4`
+block, and the datasource then sends unsigned requests. Manage the sigv4 secrets with `percli` or the API until the editor supports them.
 
 ### TLS Config specification
 

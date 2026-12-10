@@ -113,7 +113,7 @@ func TestSigV4UsesStaticCredentials(t *testing.T) {
 
 func TestNewPublicSigV4(t *testing.T) {
 	public := NewPublicSigV4(&SigV4{Region: "us-east-1", ServiceName: "aps", AccessKey: "AKID", SecretKey: "super-secret"})
-	data, err := json.Marshal(public) //nolint:gosec
+	data, err := json.Marshal(public) //nolint:gosec // G117: the test checks the secret key is not exposed by the public form
 	require.NoError(t, err)
 	assert.NotContains(t, string(data), "super-secret")
 	assert.Contains(t, string(data), `"accessKey":"AKID"`)

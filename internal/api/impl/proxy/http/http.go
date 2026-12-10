@@ -543,7 +543,7 @@ func (h *Proxy) wrapSigV4(ctx context.Context, next http.RoundTripper) (http.Rou
 		provider, err = h.AWSCredentials.get(h.CredentialsKey, hashAWSCredentialsSettings(settings), build)
 	}
 	if err != nil {
-		h.logWithDefaultEntry().WithError(err).Error("unable to build the AWS credentials provider")
+		h.logPolicyEvent(h.logWithDefaultEntry().WithError(err), "unable to build the AWS credentials provider")
 		return nil, echo.NewHTTPError(http.StatusBadGateway, retrievalFailedMsg)
 	}
 	return newSigV4RoundTripper(provider, sigv4.Region, sigv4.ServiceName, effectiveSigV4MaxBodyBytes(h.ProxyConfig.SigV4.MaxBodyBytes), next), nil
