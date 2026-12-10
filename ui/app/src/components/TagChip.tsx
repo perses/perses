@@ -13,6 +13,7 @@
 
 import type { ChipProps } from '@mui/material';
 import { Chip } from '@mui/material';
+import { chipClasses } from '@mui/material/Chip';
 import type { ReactElement } from 'react';
 
 import { tagColors } from '../utils/tagColor';
@@ -25,7 +26,22 @@ export function TagChip({ label, sx, ...rest }: ChipProps): ReactElement {
       label={label}
       size="small"
       {...rest}
-      sx={[{ backgroundColor: background, color: text }, ...(Array.isArray(sx) ? sx : [sx ?? false])]}
+      sx={[
+        {
+          backgroundColor: background,
+          color: text,
+          [`& .${chipClasses.deleteIcon}`]: {
+            color: text,
+            '&:hover, &:active': { color: text },
+          },
+          [`&.${chipClasses.focusVisible}`]: {
+            backgroundColor: background,
+            outline: `1px solid ${text}`,
+            outlineOffset: 2,
+          },
+        },
+        ...(Array.isArray(sx) ? sx : [sx ?? false]),
+      ]}
     />
   );
 }
