@@ -21,6 +21,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -88,15 +89,22 @@ func newSTSServer(t *testing.T, status int) (*stsServer, *atomic.Int32) {
 	return s, &s.calls
 }
 
-func setAWSIsolatedEnv(t *testing.T) {
+// setAWSIsolatedEnv makes the AWS SDK ignore the environment of the host: every AWS_* variable is unset
+// (restored when the test ends), and the metadata service and the shared files are disabled.
+// The variables a test needs must be set after calling it.
+func setAWSIsolatedEnv(t testing.TB) {
 	t.Helper()
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(k, "AWS_") {
+			// t.Setenv registers the restoration of the original value, then the variable is really unset.
+			t.Setenv(k, "")
+			require.NoError(t, os.Unsetenv(k))
+		}
+	}
 	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
 	t.Setenv("AWS_CONFIG_FILE", "/dev/null")
 	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", "/dev/null")
-	// Make sure the host environment doesn't leak into the tests.
-	for _, k := range []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_PROFILE", "AWS_ENDPOINT_URL", "AWS_ENDPOINT_URL_STS", "AWS_ROLE_ARN", "AWS_WEB_IDENTITY_TOKEN_FILE"} {
-		t.Setenv(k, "")
-	}
 }
 
 func TestFailureMemo(t *testing.T) {
@@ -135,7 +143,7 @@ func TestFailureMemo(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "AKID", creds.AccessKeyID)
 
-		// the error is forgotten: a new failure is remembered from scratch, and success is not blocked.
+		// the error is forgotten: the next retrievals are not blocked.
 		_, err = memo.Retrieve(context.Background())
 		require.NoError(t, err)
 		assert.EqualValues(t, 3, p.calls.Load())
@@ -275,6 +283,20 @@ func TestAWSCredentialsCache_get(t *testing.T) {
 
 func TestNewAWSCredentialsProvider_static(t *testing.T) {
 	setAWSIsolatedEnv(t)
+	p, err := newAWSCredentialsProvider(context.Background(), awsCredentialsSettings{Region: "us-east-1", AccessKey: "AKIDEXAMPLE", SecretKey: "secret"}, nil)
+	require.NoError(t, err)
+	creds, err := p.Retrieve(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, "AKIDEXAMPLE", creds.AccessKeyID)
+	assert.Equal(t, "secret", creds.SecretAccessKey)
+}
+
+func TestNewAWSCredentialsProvider_staticIgnoresServerAWSConfig(t *testing.T) {
+	setAWSIsolatedEnv(t)
+	// Each of them makes config.LoadDefaultConfig fail: a static key must not depend on the AWS config of the server.
+	t.Setenv("AWS_PROFILE", "does-not-exist")
+	t.Setenv("AWS_CA_BUNDLE", "/nonexistent/ca.pem")
+	t.Setenv("AWS_DEFAULTS_MODE", "bogus")
 	p, err := newAWSCredentialsProvider(context.Background(), awsCredentialsSettings{Region: "us-east-1", AccessKey: "AKIDEXAMPLE", SecretKey: "secret"}, nil)
 	require.NoError(t, err)
 	creds, err := p.Retrieve(context.Background())

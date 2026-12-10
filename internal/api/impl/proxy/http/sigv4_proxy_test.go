@@ -90,6 +90,7 @@ func (d *sigV4Datasource) last(t *testing.T) (*http.Request, []byte) {
 
 func newSigV4Proxy(t *testing.T, d *sigV4Datasource, sigv4 *secretModel.SigV4) *Proxy {
 	t.Helper()
+	setAWSIsolatedEnv(t)
 	return &Proxy{
 		Config:      &datasourceHTTP.Config{URL: common.MustParseURL(d.URL)},
 		Path:        "/",
@@ -147,6 +148,8 @@ func TestHTTPProxy_serve_sigV4Tracing(t *testing.T) {
 
 	got, body := d.last(t)
 	assert.NotEmpty(t, got.Header.Get("traceparent"))
+	// The tracing wraps the signature: the trace header is signed.
+	assert.Contains(t, signedHeadersOf(t, got), "traceparent")
 	requireValidSigV4(t, got, body, aws.Credentials{AccessKeyID: "AKIDSTATIC", SecretAccessKey: "static-secret"}, sigV4TestService, sigV4TestRegion)
 }
 
@@ -180,11 +183,10 @@ func TestHTTPProxy_serve_sigV4DefaultCredentials(t *testing.T) {
 	}
 
 	t.Run("allowed", func(t *testing.T) {
-		setAWSIsolatedEnv(t)
-		t.Setenv("AWS_ACCESS_KEY_ID", "AKIDSERVER")
-		t.Setenv("AWS_SECRET_ACCESS_KEY", "server-secret")
 		d := newSigV4Datasource(t)
 		h := newSigV4Proxy(t, d, &secretModel.SigV4{Region: sigV4TestRegion, ServiceName: sigV4TestService})
+		t.Setenv("AWS_ACCESS_KEY_ID", "AKIDSERVER")
+		t.Setenv("AWS_SECRET_ACCESS_KEY", "server-secret")
 		h.ProxyConfig.SigV4.AllowDefaultCredentials = true
 
 		rec, err := serveSigV4(h, sigV4TestBody)
@@ -228,13 +230,12 @@ func TestHTTPProxy_serve_sigV4BodyTooLargeWithoutContentLength(t *testing.T) {
 }
 
 func TestHTTPProxy_serve_sigV4CredentialsError(t *testing.T) {
-	setAWSIsolatedEnv(t)
 	sts, calls := newSTSServer(t, http.StatusForbidden)
-	t.Setenv("AWS_ENDPOINT_URL_STS", sts.URL)
 	d := newSigV4Datasource(t)
 	sigv4 := staticSigV4()
 	sigv4.RoleARN = "arn:aws:iam::123456789012:role/perses"
 	h := newSigV4Proxy(t, d, sigv4)
+	t.Setenv("AWS_ENDPOINT_URL_STS", sts.URL)
 
 	_, err := serveSigV4(h, sigV4TestBody)
 	proxytest.RequireHTTPError(t, err, http.StatusBadGateway)
@@ -257,9 +258,7 @@ func TestHTTPProxy_serve_sigV4SecretKeyFileError(t *testing.T) {
 }
 
 func TestHTTPProxy_serve_sigV4SharesCredentials(t *testing.T) {
-	setAWSIsolatedEnv(t)
 	sts, calls := newSTSServer(t, http.StatusOK)
-	t.Setenv("AWS_ENDPOINT_URL_STS", sts.URL)
 	d := newSigV4Datasource(t)
 	cache := NewAWSCredentialsCache()
 	transports := NewTransportCache()
@@ -269,6 +268,8 @@ func TestHTTPProxy_serve_sigV4SharesCredentials(t *testing.T) {
 
 	for _, transportKey := range []string{"global/aws", ""} {
 		h := newSigV4Proxy(t, d, sigv4)
+		// newSigV4Proxy isolates the environment, so the endpoint is set after it.
+		t.Setenv("AWS_ENDPOINT_URL_STS", sts.URL)
 		h.AWSCredentials = cache
 		h.CredentialsKey = "global/aws-secret"
 		h.Transports = transports

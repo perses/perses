@@ -31,7 +31,8 @@ import (
 
 const (
 	// awsCredentialsIdleLifetime is how long an entry that is not used is kept.
-	// It matches the default lifetime of the credentials of an assumed role, and releases the rotated keys.
+	// It is long enough not to rebuild the providers of the secrets that are used regularly (the credentials of an assumed role
+	// are refreshed by the provider itself, 15 minutes by default), and releases the rotated keys.
 	awsCredentialsIdleLifetime = time.Hour
 	// awsCredentialsSweepInterval is the minimum delay between two removals of the idle entries.
 	awsCredentialsSweepInterval = time.Minute
@@ -74,11 +75,18 @@ func hashAWSCredentialsSettings(settings awsCredentialsSettings) [sha256.Size]by
 
 // newAWSCredentialsProvider builds the credentials provider of the settings. It doesn't call AWS:
 // the credentials are retrieved lazily, and the failures and the refreshes are handled by the returned provider.
+//   - With an access key and without role ARN, the static key is used as is. The AWS config of the server
+//     (AWS_PROFILE, shared config files...) is not loaded, so it cannot make the datasource fail.
 //   - Without access key, the default chain of the AWS SDK is used (environment, shared config files, web identity, instance role...).
-//   - With a role ARN, the role is assumed with the credentials above.
+//   - With a role ARN, the role is assumed with the access key if any, or with the default chain.
 //
-// httpClient is shared by the providers so they don't each get their own connection pool. It can be nil.
+// httpClient is given to the AWS SDK so the providers can share a connection pool to AWS (the SDK may still clone it
+// depending on its settings). It can be nil.
 func newAWSCredentialsProvider(ctx context.Context, s awsCredentialsSettings, httpClient aws.HTTPClient) (aws.CredentialsProvider, error) {
+	if s.AccessKey != "" && s.RoleARN == "" {
+		// Nothing to retrieve, refresh or remember: no need for the AWS config, a cache or a failure memo.
+		return credentials.NewStaticCredentialsProvider(s.AccessKey, s.SecretKey, ""), nil
+	}
 	opts := []func(*config.LoadOptions) error{
 		config.WithRegion(s.Region),
 		// LoadDefaultConfig wraps the credentials in its own aws.CredentialsCache, whose expiry window is 0 for most sources
@@ -182,7 +190,8 @@ type awsCredentialsEntry struct {
 type AWSCredentialsCache struct {
 	mutex   sync.Mutex
 	entries map[string]*awsCredentialsEntry
-	// httpClient is shared by all the providers, so they don't each get their own connection pool to AWS.
+	// httpClient is given to all the providers so they can share a connection pool to AWS. The AWS SDK clones a BuildableClient
+	// in some modes (AWS_CA_BUNDLE set, non-legacy defaults mode, read-timeout rollout): the pool is then not shared.
 	httpClient aws.HTTPClient
 	lastSweep  time.Time
 	// now is overridable for testing purpose.

@@ -193,6 +193,7 @@ func BenchmarkHTTPProxy_serve(b *testing.B) {
 //
 //	go test ./internal/api/impl/proxy/http/ -run '^$' -bench BenchmarkHTTPProxy_serve_sigv4
 func BenchmarkHTTPProxy_serve_sigv4(b *testing.B) {
+	setAWSIsolatedEnv(b)
 	for _, mode := range []struct {
 		name         string
 		transportKey string
