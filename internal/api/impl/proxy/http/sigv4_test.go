@@ -77,13 +77,7 @@ func (c *closeTracker) Close() error {
 }
 
 func newTestSigV4RoundTripper(next http.RoundTripper, service string) *sigV4RoundTripper {
-	return &sigV4RoundTripper{
-		credentials:  staticProvider(testSigV4Credentials),
-		region:       "eu-west-3",
-		serviceName:  service,
-		maxBodyBytes: 1024,
-		next:         next,
-	}
+	return newSigV4RoundTripper(staticProvider(testSigV4Credentials), "eu-west-3", service, 1024, next)
 }
 
 func newTestSigV4Request(t *testing.T, method, url, body string) *http.Request {
@@ -132,6 +126,8 @@ func requireValidSigV4(t *testing.T, req *http.Request, body []byte, creds aws.C
 	}
 	verify.Header.Del("Authorization")
 	verify.Header.Del("X-Amz-Date")
+	// The token carried by the request must be the one of the credentials: present with a session token, absent without.
+	require.Equal(t, creds.SessionToken, req.Header.Get("X-Amz-Security-Token"))
 	verify.Header.Del("X-Amz-Security-Token") // set again by the signer when the credentials have a session token
 	if verify.URL.Host == "" {
 		verify.URL.Host = req.Host
@@ -370,4 +366,29 @@ func TestRequireValidSigV4_serverSide(t *testing.T) {
 
 	require.NotNil(t, received)
 	requireValidSigV4(t, received, receivedBody, testSigV4Credentials, "monitoring", "eu-west-3")
+}
+
+// Two secrets with the same access key ID must not share a signing key (the SDK caches derived keys without the secret).
+func TestSigV4RoundTripper_signerNotShared(t *testing.T) {
+	other := testSigV4Credentials
+	other.SecretAccessKey = "another-secret"
+	send := func(creds aws.Credentials) *http.Request {
+		next := &recordingTransport{}
+		rt := newSigV4RoundTripper(staticProvider(creds), "eu-west-3", "monitoring", 1024, next)
+		req := newTestSigV4Request(t, http.MethodPost, "https://monitoring.eu-west-3.amazonaws.com/", "{}")
+		_, err := rt.RoundTrip(req)
+		require.NoError(t, err)
+		return next.req
+	}
+	first := send(testSigV4Credentials)
+	second := send(other)
+
+	requireValidSigV4(t, first, []byte("{}"), testSigV4Credentials, "monitoring", "eu-west-3")
+	requireValidSigV4(t, second, []byte("{}"), other, "monitoring", "eu-west-3")
+	assert.NotEqual(t, signatureOf(first), signatureOf(second))
+}
+
+func signatureOf(req *http.Request) string {
+	_, signature, _ := strings.Cut(req.Header.Get("Authorization"), "Signature=")
+	return signature
 }

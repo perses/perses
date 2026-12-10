@@ -29,9 +29,6 @@ import (
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 )
 
-// sigV4Signer is shared: it is safe for concurrent use and caches the derived signing keys.
-var sigV4Signer = v4.NewSigner()
-
 // sigV4UnsignedHeaders are the headers removed from the signature: tracing systems may rewrite them on the way.
 // They are restored on the outgoing request after the signature.
 var sigV4UnsignedHeaders = []string{"Uber-Trace-Id"}
@@ -62,6 +59,20 @@ type sigV4RoundTripper struct {
 	serviceName  string
 	maxBodyBytes int64
 	next         http.RoundTripper
+	// signer caches the derived signing keys by access key ID, region, service and day, without looking at the secret.
+	// It must never be shared between round trippers: two secrets with the same access key ID would share a key.
+	signer *v4.Signer
+}
+
+func newSigV4RoundTripper(credentials aws.CredentialsProvider, region, serviceName string, maxBodyBytes int64, next http.RoundTripper) *sigV4RoundTripper {
+	return &sigV4RoundTripper{
+		credentials:  credentials,
+		region:       region,
+		serviceName:  serviceName,
+		maxBodyBytes: maxBodyBytes,
+		next:         next,
+		signer:       v4.NewSigner(),
+	}
 }
 
 // RoundTrip never modifies the request of the caller and always closes its body.
@@ -124,7 +135,7 @@ func (rt *sigV4RoundTripper) RoundTrip(req *http.Request) (*http.Response, error
 	for _, name := range sigV4UnsignedHeaders {
 		signReq.Header.Del(name)
 	}
-	if err := sigV4Signer.SignHTTP(req.Context(), creds, signReq, sha256Hex(body), rt.serviceName, rt.region, time.Now().UTC()); err != nil {
+	if err := rt.signer.SignHTTP(req.Context(), creds, signReq, sha256Hex(body), rt.serviceName, rt.region, time.Now().UTC()); err != nil {
 		return nil, fmt.Errorf("unable to sign the request: %w", err)
 	}
 	for _, name := range sigV4UnsignedHeaders {
