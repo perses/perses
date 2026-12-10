@@ -123,6 +123,7 @@ type endpoint struct {
 	authz          authorization.Authorization
 	tokenRefresher crypto.TokenRefresher
 	transports     *httpproxy.TransportCache
+	awsCredentials *httpproxy.AWSCredentialsCache
 	enableTracing  bool
 }
 
@@ -147,6 +148,7 @@ func New(cfg config.DatasourceConfig, dashboardDAO dashboard.DAO, secretDAO secr
 		authz:          authz,
 		tokenRefresher: tokenRefresher,
 		transports:     httpproxy.NewTransportCache(),
+		awsCredentials: httpproxy.NewAWSCredentialsCache(),
 		enableTracing:  enableTracing,
 	}
 }
@@ -291,6 +293,10 @@ func (e *endpoint) newProxy(datasourceName, projectName, transportKey string, sp
 				return nil, err
 			}
 		}
+		var credentialsKeyOfSecret string
+		if len(httpConfig.Secret) > 0 {
+			credentialsKeyOfSecret = credentialsKey(projectName, httpConfig.Secret)
+		}
 		pr, buildErr = httpproxy.New(httpproxy.Proxy{
 			Config:                     httpConfig,
 			DatasourceName:             datasourceName,
@@ -300,6 +306,8 @@ func (e *endpoint) newProxy(datasourceName, projectName, transportKey string, sp
 			TokenRefresher:             e.tokenRefresher,
 			Transports:                 e.transports,
 			TransportKey:               transportKey,
+			AWSCredentials:             e.awsCredentials,
+			CredentialsKey:             credentialsKeyOfSecret,
 			ProxyConfig:                e.cfg.Proxy.HTTP,
 			ForwardCallerAuthorization: e.forwardCallerAuthorization(),
 			EnableTracing:              e.enableTracing,

@@ -37,3 +37,9 @@ func TestTransportKeys(t *testing.T) {
 		seen[key] = true
 	}
 }
+
+func TestCredentialsKey(t *testing.T) {
+	assert.Equal(t, "global/aws", credentialsKey("", "aws"))
+	assert.Equal(t, "project/prod/aws", credentialsKey("prod", "aws"))
+	assert.NotEqual(t, credentialsKey("", "aws"), credentialsKey("prod", "aws"))
+}

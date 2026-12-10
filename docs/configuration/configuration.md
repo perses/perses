@@ -822,6 +822,14 @@ Perses server. If the name can only be resolved by the proxy, only the static ve
 A datasource cannot target the address of this proxy, neither directly (i.e. when the proxy is bypassed with `NO_PROXY`)
 nor through the proxy itself.
 
+The AWS credential calls made for the datasources signing their requests with SigV4 (a `sigv4` secret) are **not**
+verified by the guard: the STS `AssumeRole` calls, the EC2 and ECS instance metadata and the web identity token exchange
+use the HTTP client of the AWS SDK. The hosts of these calls come from the endpoint rules of the AWS SDK and from the
+environment of the Perses server (`AWS_ENDPOINT_URL_STS`, `AWS_ENDPOINT_URL`, `AWS_ROLE_ARN`...), not from the users of
+Perses: the region of the secret can only select an endpoint in the domain of an AWS partition (e.g. `amazonaws.com`),
+never an arbitrary host. Routing them through the guard would also break the VPC endpoints when the private networks are
+denied. The signed requests sent to the datasource still go through the guard, like any other request of the proxy.
+
 Example of a strict configuration, only allowing the datasources running in the `monitoring` namespace of a Kubernetes
 cluster:
 

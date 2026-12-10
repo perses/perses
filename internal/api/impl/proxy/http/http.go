@@ -27,6 +27,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/labstack/echo/v5"
 	"github.com/perses/perses/internal/api/crypto"
 	"github.com/perses/perses/internal/api/impl/proxy/common"
@@ -119,6 +120,12 @@ type Proxy struct {
 	// TransportKey identifies the datasource in the transport cache. It is opaque to the proxy.
 	// Empty for unsaved datasources: their transport is not cached, and the events they cause are logged at debug level.
 	TransportKey string
+	// AWSCredentials caches the AWS credentials of the secrets signing the requests with SigV4 (see AWSCredentialsCache).
+	// When it is nil, or when CredentialsKey is empty, a credentials provider is built for each request.
+	AWSCredentials *AWSCredentialsCache
+	// CredentialsKey identifies the secret of the datasource in AWSCredentials. It is opaque to the proxy.
+	// Unlike TransportKey, it is set for unsaved datasources too, as they can only reference a stored secret by name.
+	CredentialsKey string
 	// ProxyConfig contains the connection limits and timeouts applied to the transport (datasource.proxy.http).
 	// Unset values fall back to their defaults.
 	ProxyConfig config.HTTPProxyConfig
@@ -200,9 +207,17 @@ func (h *Proxy) Serve(c *echo.Context) error {
 	var proxyErr error
 	reverseProxy := httputil.NewSingleHostReverseProxy(h.Config.URL.URL)
 	reverseProxy.ErrorHandler = func(_ http.ResponseWriter, _ *http.Request, err error) {
-		if netguard.IsDenied(err) {
+		var maxBytesErr *http.MaxBytesError
+		var credsErr *credentialsError
+		switch {
+		case netguard.IsDenied(err):
 			h.logPolicyEvent(h.logWithDefaultEntry().WithError(err), "error proxying, the destination is not allowed")
-		} else {
+		case errors.As(err, &maxBytesErr):
+			// The body is the one of the caller: not worth more than a debug message.
+			h.logWithDefaultEntry().WithError(err).Debug("error proxying, the request body is over the limit of the SigV4 signature")
+		case errors.As(err, &credsErr):
+			h.logPolicyEvent(h.logWithDefaultEntry().WithError(err), "error proxying, the AWS credentials of the datasource could not be retrieved")
+		default:
 			h.logWithDefaultEntry().WithError(err).Errorf("error proxying, remote unreachable: err=%v", err)
 		}
 		proxyErr = err
@@ -211,7 +226,7 @@ func (h *Proxy) Serve(c *echo.Context) error {
 	reverseProxy.ModifyResponse = secureResponse
 	// use a dedicated HTTP transport to avoid any TLS encryption issues
 	var transportErr error
-	reverseProxy.Transport, transportErr = h.getRoundTripper()
+	reverseProxy.Transport, transportErr = h.getRoundTripper(req.Context())
 	if transportErr != nil {
 		return transportErr
 	}
@@ -222,6 +237,16 @@ func (h *Proxy) Serve(c *echo.Context) error {
 		if netguard.IsDenied(proxyErr) {
 			// The details (like the resolved IP address) are only logged, to not leak information about the internal network.
 			return apiinterface.HandleForbiddenError(deniedDestinationMsg)
+		}
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(proxyErr, &maxBytesErr) {
+			return echo.NewHTTPError(http.StatusRequestEntityTooLarge, fmt.Sprintf(
+				"the request body is larger than the limit of %d bytes of the datasources signing their requests with SigV4 ('datasource.proxy.http.sigv4.max_body_bytes')",
+				maxBytesErr.Limit))
+		}
+		var credsErr *credentialsError
+		if errors.As(proxyErr, &credsErr) {
+			return echo.NewHTTPError(http.StatusBadGateway, retrievalFailedMsg)
 		}
 		// we need to wrap the error with an Echo Error,
 		// otherwise the error will be hidden by the middleware "middleware.HandleError".
@@ -234,6 +259,8 @@ func (h *Proxy) Serve(c *echo.Context) error {
 	}
 	return nil
 }
+
+const retrievalFailedMsg = "the AWS credentials of the datasource could not be retrieved"
 
 const deniedDestinationMsg = "the datasource destination is not allowed by the Perses server configuration ('datasource.proxy')"
 
@@ -446,17 +473,80 @@ func (h *Proxy) getToken(ctx context.Context, oauth *secretModel.OAuth) (*oauth2
 // getRoundTripper returns the transport used to reach the datasource.
 // When the tracing is enabled, it creates a span for the request sent to the datasource and propagates the trace context to it.
 // When the tracing is disabled, the request is sent unchanged (including the trace headers received by Perses).
-func (h *Proxy) getRoundTripper() (http.RoundTripper, error) {
+// When the secret of the datasource has a sigv4 block, the requests are signed just before being sent by the transport,
+// and the tracing wrappers stay the outermost ones, so the client span includes the retrieval of the credentials
+// and the trace headers injected by otelhttp are signed with the rest of the request.
+func (h *Proxy) getRoundTripper(ctx context.Context) (http.RoundTripper, error) {
 	transport, err := h.getTransport()
 	if err != nil {
 		return nil, err
 	}
+	var next http.RoundTripper = transport
+	if h.Secret != nil && h.Secret.SigV4 != nil {
+		next, err = h.wrapSigV4(ctx, transport)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if h.EnableTracing {
 		// otelhttp injects the trace headers after filterHeaders: the propagator applies the header policy to them.
 		propagator := policyPropagator{TextMapPropagator: otel.GetTextMapPropagator(), isAllowed: h.isHeaderAllowed}
-		return otelhttp.NewTransport(&redactURLRoundTripper{next: transport}, otelhttp.WithPropagators(propagator)), nil
+		return otelhttp.NewTransport(&redactURLRoundTripper{next: next}, otelhttp.WithPropagators(propagator)), nil
 	}
-	return transport, nil
+	return next, nil
+}
+
+// effectiveSigV4MaxBodyBytes returns the limit of the body of a signed request: the default one when the configured
+// value is not positive (a negative limit would make the round tripper drop the bodies of unknown length).
+func effectiveSigV4MaxBodyBytes(configured int64) int64 {
+	if configured <= 0 {
+		return config.DefaultSigV4MaxBodyBytes
+	}
+	return configured
+}
+
+// wrapSigV4 returns a round tripper signing the requests with AWS Signature Version 4, using the sigv4 block of the secret.
+// The settings determining the credentials are computed for each request from the secret as resolved for this request
+// (including the secret key file, read again), never kept: a rotated secret is used by the very next request.
+func (h *Proxy) wrapSigV4(ctx context.Context, next http.RoundTripper) (http.RoundTripper, error) {
+	sigv4 := h.Secret.SigV4
+	if !sigv4.UsesStaticCredentials() && !h.ProxyConfig.SigV4.AllowDefaultCredentials {
+		h.logPolicyEvent(h.logWithDefaultEntry(), "the datasource uses the AWS identity of the Perses server, which is not allowed by the configuration ('datasource.proxy.http.sigv4.allow_default_credentials')")
+		return nil, apiinterface.HandleForbiddenError("signing the requests with the AWS identity of the Perses server is not allowed by its configuration ('datasource.proxy.http.sigv4.allow_default_credentials'); set an access key in the sigv4 secret")
+	}
+	settings := awsCredentialsSettings{
+		Region:     sigv4.Region,
+		AccessKey:  sigv4.AccessKey,
+		RoleARN:    sigv4.RoleARN,
+		ExternalID: sigv4.ExternalID,
+	}
+	if sigv4.UsesStaticCredentials() {
+		secretKey, err := sigv4.GetSecretKey()
+		if err != nil {
+			h.logWithDefaultEntry().WithError(err).Error("unable to read the secret key of the sigv4 secret")
+			return nil, echo.NewHTTPError(http.StatusBadGateway, "unable to read the secret key of the sigv4 secret")
+		}
+		settings.SecretKey = secretKey
+	}
+	var httpClient aws.HTTPClient
+	if h.AWSCredentials != nil {
+		httpClient = h.AWSCredentials.httpClient
+	}
+	build := func() (aws.CredentialsProvider, error) {
+		return newAWSCredentialsProvider(ctx, settings, httpClient)
+	}
+	var provider aws.CredentialsProvider
+	var err error
+	if h.AWSCredentials == nil || len(h.CredentialsKey) == 0 {
+		provider, err = build()
+	} else {
+		provider, err = h.AWSCredentials.get(h.CredentialsKey, hashAWSCredentialsSettings(settings), build)
+	}
+	if err != nil {
+		h.logWithDefaultEntry().WithError(err).Error("unable to build the AWS credentials provider")
+		return nil, echo.NewHTTPError(http.StatusBadGateway, retrievalFailedMsg)
+	}
+	return newSigV4RoundTripper(provider, sigv4.Region, sigv4.ServiceName, effectiveSigV4MaxBodyBytes(h.ProxyConfig.SigV4.MaxBodyBytes), next), nil
 }
 
 // policyPropagator only injects the headers allowed by the header policy of the datasource.
