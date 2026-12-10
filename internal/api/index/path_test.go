@@ -14,6 +14,7 @@
 package index
 
 import (
+	"math"
 	"strconv"
 	"strings"
 	"testing"
@@ -92,10 +93,17 @@ func decodeFields(keys []indexedKey, data string, fields []indexedField) []decod
 
 // extractTestFields returns the fields extracted with the key from pathTestDocument.
 func extractTestFields(k indexedKey) []decodedField {
+	fields, _ := extractTestFieldsWithinLimits(k)
+	return fields
+}
+
+// extractTestFieldsWithinLimits returns the fields extracted with the key from pathTestDocument, and whether the
+// extraction skipped values because of its limits (see maxIndexedDepth and scanBudget).
+func extractTestFieldsWithinLimits(k indexedKey) ([]decodedField, bool) {
 	var b fieldsBuilder
-	b.reset()
+	b.reset(len(pathTestDocument))
 	b.extractKeyFields([]byte(pathTestDocument), 0, k)
-	return decodeFields([]indexedKey{k}, string(b.data), b.fields)
+	return decodeFields([]indexedKey{k}, string(b.data), b.fields), b.tooDeep || b.overBudget
 }
 
 func TestCompileKey_unsupportedSyntax(t *testing.T) {
@@ -222,7 +230,7 @@ func TestExtractFields(t *testing.T) {
 				paths = append(paths, f.path)
 			}
 			assert.Equal(t, tc.expectedPaths, paths)
-			assertSameFieldsAsGjson(t, tc.key, fields)
+			assertSameFieldsAsGjson(t, tc.key, fields, false)
 		})
 	}
 }
@@ -235,7 +243,7 @@ func TestIndexedField_path(t *testing.T) {
 	// The lengths of the components are encoded on 1, 2 and 3 bytes.
 	end := []string{"", "a", strings.Repeat("b", 127), strings.Repeat("c", 128), strings.Repeat("d", 16384), "\x00\x80\xff"}
 	var b fieldsBuilder
-	b.reset()
+	b.reset(0)
 	b.key, b.names = 0, keys[0].names
 	b.appendPathlessField("unsupported")
 	b.key, b.names = 1, k.names
@@ -281,7 +289,7 @@ func TestFieldsBuilder_pathlessFieldsKeepTheDocumentOrder(t *testing.T) {
 
 	for range 5 {
 		var b fieldsBuilder
-		b.reset()
+		b.reset(0)
 		b.extractKeyFields(rawDocument(doc.String()), 0, k)
 		assert.Equal(t, expected, decodeFields(keys, string(b.data), b.fields))
 	}
@@ -300,7 +308,7 @@ func TestFieldsBuilder_stopsAtTheFirstFieldNotFitting(t *testing.T) {
 	k, err := newIndexedKey("metadata.tags")
 	require.NoError(t, err)
 	var b fieldsBuilder
-	b.reset()
+	b.reset(0)
 	b.names = k.names
 	// The field takes 7 bytes: 5 for the value and 2 for its path, the length of the index then the index.
 	b.appendField("first", []string{"0"})
@@ -313,14 +321,14 @@ func TestFieldsBuilder_stopsAtTheFirstFieldNotFitting(t *testing.T) {
 	assert.Len(t, b.data, 7)
 	assert.Equal(t, []decodedField{{key: k.key, value: "first", path: []string{"metadata", "tags", "0"}}}, decodeFields([]indexedKey{k}, string(b.data), b.fields))
 
-	b.reset()
+	b.reset(0)
 	assert.False(t, b.tooLarge)
 }
 
 func TestFieldsBuilder_rejectsAValueLargerThanTheLimitBeforeCopyingIt(t *testing.T) {
 	setMaxDataSize(t, 10)
 	var b fieldsBuilder
-	b.reset()
+	b.reset(0)
 	b.appendPathlessField(strings.Repeat("x", 1000))
 
 	assert.True(t, b.tooLarge)
@@ -329,15 +337,15 @@ func TestFieldsBuilder_rejectsAValueLargerThanTheLimitBeforeCopyingIt(t *testing
 }
 
 // A key with @dig finds a value nested N levels deep once per level, with a path of up to N components: the data grows
-// with the square of the nesting depth, until the limit stops it. Without the limit, the data would take 90 KB.
+// with the square of the nesting depth, until the limit stops it. Without the limit, the data would take 40 KB.
 func TestExtractKeyFields_deepNestingStopsAtTheLimit(t *testing.T) {
-	setMaxDataSize(t, 10_000)
-	const depth = 300
+	setMaxDataSize(t, 1_000)
+	const depth = 200
 	doc := `{"spec":` + strings.Repeat(`{"a":`, depth) + `"x"` + strings.Repeat(`}`, depth) + `}`
 	k, err := newIndexedKey("spec.@dig:a")
 	require.NoError(t, err)
 	var b fieldsBuilder
-	b.reset()
+	b.reset(0)
 	b.extractKeyFields(rawDocument(doc), 0, k)
 
 	assert.True(t, b.tooLarge)
@@ -368,6 +376,8 @@ func FuzzExtractFields(f *testing.F) {
 		"spec.panels.@dig:links.00",
 		`@dig:\.[!0)`,
 		`spec.variables.#.spec.values.x\|!0`,
+		// Each @dig multiplies the values found, until the budget of the extraction stops it.
+		"@dig:@dig:@dig:@dig:@dig:@dig:@dig:@dig:0",
 	} {
 		f.Add(key)
 	}
@@ -376,16 +386,21 @@ func FuzzExtractFields(f *testing.F) {
 		if err != nil {
 			return
 		}
-		assertSameFieldsAsGjson(t, key, extractTestFields(k))
+		fields, limited := extractTestFieldsWithinLimits(k)
+		assertSameFieldsAsGjson(t, key, fields, limited)
 	})
 }
 
 // assertSameFieldsAsGjson checks that the values of the fields are the ones gjson returns for the key,
-// and that the path of each field, when it can be determined, leads to its value.
-func assertSameFieldsAsGjson(t *testing.T, key string, fields []decodedField) {
+// and that the path of each field, when it can be determined, leads to its value. When the extraction was limited, the
+// values must be some of the ones gjson returns.
+func assertSameFieldsAsGjson(t *testing.T, key string, fields []decodedField, limited bool) {
 	t.Helper()
 	var expected fieldsBuilder
-	expected.recursiveDeepExtractFields([]gjson.Result{gjson.Get(pathTestDocument, key)})
+	expected.reset(len(pathTestDocument))
+	// gjson isn't limited.
+	expected.budget = math.MaxInt
+	expected.recursiveDeepExtractFields([]gjson.Result{gjson.Get(pathTestDocument, key)}, 0)
 	expectedValues := make([]string, 0, len(expected.fields))
 	for _, f := range expected.fields {
 		expectedValues = append(expectedValues, f.value(string(expected.data)))
@@ -399,5 +414,16 @@ func assertSameFieldsAsGjson(t *testing.T, key string, fields []decodedField) {
 			assert.Equal(t, f.value, value.String(), "path %q", f.path)
 		}
 	}
-	assert.ElementsMatch(t, expectedValues, values, "key %q", key)
+	if !limited {
+		assert.ElementsMatch(t, expectedValues, values, "key %q", key)
+		return
+	}
+	remaining := make(map[string]int, len(expectedValues))
+	for _, v := range expectedValues {
+		remaining[v]++
+	}
+	for _, v := range values {
+		remaining[v]--
+		assert.GreaterOrEqual(t, remaining[v], 0, "key %q: value %q extracted more times than gjson returns it", key, v)
+	}
 }
