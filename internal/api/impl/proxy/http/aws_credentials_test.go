@@ -25,9 +25,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -180,8 +182,8 @@ func TestAWSCredentialsCache_get(t *testing.T) {
 	hashOf := func(secret string) [32]byte {
 		return hashAWSCredentialsSettings(awsCredentialsSettings{Region: "us-east-1", AccessKey: "AKID", SecretKey: secret})
 	}
-	builder := func(calls *atomic.Int32) func() (aws.CredentialsProvider, error) {
-		return func() (aws.CredentialsProvider, error) {
+	builder := func(calls *atomic.Int32) func(context.Context) (aws.CredentialsProvider, error) {
+		return func(context.Context) (aws.CredentialsProvider, error) {
 			calls.Add(1)
 			return &fakeProvider{}, nil
 		}
@@ -190,9 +192,9 @@ func TestAWSCredentialsCache_get(t *testing.T) {
 	t.Run("same key and hash reuse the provider", func(t *testing.T) {
 		c := NewAWSCredentialsCache()
 		var calls atomic.Int32
-		p1, err := c.get("global/a", hashOf("s"), builder(&calls))
+		p1, err := c.get(context.Background(), "global/a", hashOf("s"), builder(&calls))
 		require.NoError(t, err)
-		p2, err := c.get("global/a", hashOf("s"), builder(&calls))
+		p2, err := c.get(context.Background(), "global/a", hashOf("s"), builder(&calls))
 		require.NoError(t, err)
 		assert.Same(t, p1, p2)
 		assert.EqualValues(t, 1, calls.Load())
@@ -210,7 +212,7 @@ func TestAWSCredentialsCache_get(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				<-start
-				p, err := c.get("global/a", hashOf("s"), builder(&calls))
+				p, err := c.get(context.Background(), "global/a", hashOf("s"), builder(&calls))
 				assert.NoError(t, err)
 				results[i] = p
 			}()
@@ -226,14 +228,14 @@ func TestAWSCredentialsCache_get(t *testing.T) {
 	t.Run("a new hash replaces the entry", func(t *testing.T) {
 		c := NewAWSCredentialsCache()
 		var calls atomic.Int32
-		p1, err := c.get("global/a", hashOf("old"), builder(&calls))
+		p1, err := c.get(context.Background(), "global/a", hashOf("old"), builder(&calls))
 		require.NoError(t, err)
-		p2, err := c.get("global/a", hashOf("new"), builder(&calls))
+		p2, err := c.get(context.Background(), "global/a", hashOf("new"), builder(&calls))
 		require.NoError(t, err)
 		assert.NotSame(t, p1, p2)
 		assert.Len(t, c.entries, 1)
 		// the rotated secret is used on the very next request.
-		p3, err := c.get("global/a", hashOf("new"), builder(&calls))
+		p3, err := c.get(context.Background(), "global/a", hashOf("new"), builder(&calls))
 		require.NoError(t, err)
 		assert.Same(t, p2, p3)
 		assert.EqualValues(t, 2, calls.Load())
@@ -241,11 +243,11 @@ func TestAWSCredentialsCache_get(t *testing.T) {
 
 	t.Run("build errors are not cached", func(t *testing.T) {
 		c := NewAWSCredentialsCache()
-		_, err := c.get("global/a", hashOf("s"), func() (aws.CredentialsProvider, error) { return nil, errors.New("boom") })
+		_, err := c.get(context.Background(), "global/a", hashOf("s"), func(context.Context) (aws.CredentialsProvider, error) { return nil, errors.New("boom") })
 		require.Error(t, err)
 		assert.Empty(t, c.entries)
 		var calls atomic.Int32
-		_, err = c.get("global/a", hashOf("s"), builder(&calls))
+		_, err = c.get(context.Background(), "global/a", hashOf("s"), builder(&calls))
 		require.NoError(t, err)
 		assert.EqualValues(t, 1, calls.Load())
 	})
@@ -255,10 +257,10 @@ func TestAWSCredentialsCache_get(t *testing.T) {
 		c := NewAWSCredentialsCache()
 		c.now = clock.now
 		var calls atomic.Int32
-		_, err := c.get("global/a", hashOf("s"), builder(&calls))
+		_, err := c.get(context.Background(), "global/a", hashOf("s"), builder(&calls))
 		require.NoError(t, err)
 		clock.advance(awsCredentialsIdleLifetime + time.Second)
-		_, err = c.get("global/b", hashOf("s"), builder(&calls))
+		_, err = c.get(context.Background(), "global/b", hashOf("s"), builder(&calls))
 		require.NoError(t, err)
 		assert.Len(t, c.entries, 1)
 		assert.Contains(t, c.entries, "global/b")
@@ -270,14 +272,93 @@ func TestAWSCredentialsCache_get(t *testing.T) {
 		c.now = clock.now
 		var calls atomic.Int32
 		for range 3 {
-			_, err := c.get("global/a", hashOf("s"), builder(&calls))
+			_, err := c.get(context.Background(), "global/a", hashOf("s"), builder(&calls))
 			require.NoError(t, err)
 			clock.advance(40 * time.Minute)
 		}
-		_, err := c.get("global/b", hashOf("s"), builder(&calls))
+		_, err := c.get(context.Background(), "global/b", hashOf("s"), builder(&calls))
 		require.NoError(t, err)
 		assert.Len(t, c.entries, 2)
 		assert.EqualValues(t, 2, calls.Load())
+	})
+}
+
+// TestAWSCredentialsCache_getSharesTheBuild verifies that the concurrent cold gets of a key share one build: with
+// AWS_DEFAULTS_MODE=auto, each build queries the instance metadata service (see newAWSCredentialsProvider).
+func TestAWSCredentialsCache_getSharesTheBuild(t *testing.T) {
+	hash := hashAWSCredentialsSettings(awsCredentialsSettings{Region: "us-east-1", RoleARN: "arn:aws:iam::123456789012:role/r"})
+
+	t.Run("concurrent cold gets build once", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			c := NewAWSCredentialsCache()
+			var calls atomic.Int32
+			release := make(chan struct{})
+			build := func(context.Context) (aws.CredentialsProvider, error) {
+				calls.Add(1)
+				<-release
+				return &fakeProvider{}, nil
+			}
+			const n = 20
+			results := make([]aws.CredentialsProvider, n)
+			var wg sync.WaitGroup
+			for i := range n {
+				wg.Go(func() {
+					p, err := c.get(context.Background(), "global/a", hash, build)
+					assert.NoError(t, err)
+					results[i] = p
+				})
+			}
+			synctest.Wait() // every get is waiting for a build
+			close(release)
+			wg.Wait()
+			assert.EqualValues(t, 1, calls.Load())
+			for _, p := range results {
+				assert.Same(t, results[0], p)
+			}
+		})
+	})
+
+	t.Run("a canceled caller doesn't cancel the shared build", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			c := NewAWSCredentialsCache()
+			release := make(chan struct{})
+			var buildCanceled, buildBounded atomic.Bool
+			build := func(ctx context.Context) (aws.CredentialsProvider, error) {
+				<-release
+				buildCanceled.Store(ctx.Err() != nil)
+				_, bounded := ctx.Deadline()
+				buildBounded.Store(bounded)
+				return &fakeProvider{}, nil
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			canceled := make(chan error, 1)
+			go func() {
+				_, err := c.get(ctx, "global/a", hash, build)
+				canceled <- err
+			}()
+			synctest.Wait() // the build has started for the request of ctx
+			var p aws.CredentialsProvider
+			result := make(chan error, 1)
+			go func() {
+				var err error
+				p, err = c.get(context.Background(), "global/a", hash, build)
+				result <- err
+			}()
+			synctest.Wait()
+			cancel()
+			synctest.Wait()
+			var canceledErr error
+			select {
+			case canceledErr = <-canceled:
+			default:
+			}
+			close(release)
+			require.NoError(t, <-result)
+			assert.NotNil(t, p)
+			assert.ErrorIs(t, canceledErr, context.Canceled, "the canceled caller must stop waiting for the build")
+			assert.False(t, buildCanceled.Load(), "the build must not be canceled with the request that started it")
+			assert.True(t, buildBounded.Load(), "the build must be bounded")
+		})
 	})
 }
 
@@ -406,4 +487,47 @@ func TestHashAWSCredentialsSettings(t *testing.T) {
 	assert.NotEqual(t,
 		hashAWSCredentialsSettings(awsCredentialsSettings{RoleARN: "ab"}),
 		hashAWSCredentialsSettings(awsCredentialsSettings{ExternalID: "ab"}))
+}
+
+// TestNewAWSCredentialsProvider_defaultChainBoundsStalledRetrieval verifies that a request to a credentials endpoint
+// that never answers is canceled. The AWS SDK keeps the credentials of the default chain in its own aws.CredentialsCache,
+// which calls the source without the deadline of the caller: the timeout of the HTTP client given to the SDK bounds it.
+// Otherwise the request would run forever, and the next retrievals would wait for it.
+func TestNewAWSCredentialsProvider_defaultChainBoundsStalledRetrieval(t *testing.T) {
+	setAWSIsolatedEnv(t)
+	canceled := make(chan struct{}, 1)
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+			select {
+			case canceled <- struct{}{}:
+			default:
+			}
+		case <-release:
+		}
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(release) }) // runs before server.Close, which waits for the handlers
+	// The container credentials endpoint (ECS, EKS Pod Identity) of the default chain.
+	t.Setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", server.URL)
+
+	client := awshttp.NewBuildableClient().WithTimeout(100 * time.Millisecond)
+	p, err := newAWSCredentialsProvider(context.Background(), awsCredentialsSettings{Region: "us-east-1"}, client)
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_, err = p.Retrieve(ctx)
+	require.Error(t, err)
+	select {
+	case <-canceled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the request to the credentials endpoint is still running")
+	}
+}
+
+func TestNewAWSCredentialsCache_httpClientTimeout(t *testing.T) {
+	client, ok := NewAWSCredentialsCache().httpClient.(*awshttp.BuildableClient)
+	require.True(t, ok)
+	assert.Equal(t, awsCredentialsRetrievalTimeout, client.GetTimeout())
 }

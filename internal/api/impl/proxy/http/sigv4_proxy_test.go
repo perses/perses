@@ -312,3 +312,67 @@ func TestSigV4MaxBodyBytes(t *testing.T) {
 	assert.Equal(t, config.DefaultSigV4MaxBodyBytes, effectiveSigV4MaxBodyBytes(-1))
 	assert.Equal(t, int64(16), effectiveSigV4MaxBodyBytes(16))
 }
+
+// TestHTTPProxy_serve_sigV4ChecksTheSentPath verifies that the allowed endpoints are checked against the path that is
+// sent: the SigV4 signature normalizes the path (dot segments, duplicate slashes).
+func TestHTTPProxy_serve_sigV4ChecksTheSentPath(t *testing.T) {
+	allowPublic := []datasourceHTTP.AllowedEndpoint{{EndpointPattern: common.MustNewRegexp(`^/public/.*$`), Method: http.MethodPost}}
+
+	t.Run("a path leaving an allowed endpoint is refused", func(t *testing.T) {
+		d := newSigV4Datasource(t)
+		h := newSigV4Proxy(t, d, staticSigV4())
+		h.Config.AllowedEndpoints = allowPublic
+		h.Path = "/public/../admin"
+		_, err := serveSigV4(h, sigV4TestBody)
+		proxytest.RequireHTTPError(t, err, http.StatusForbidden)
+		assert.Zero(t, d.count())
+	})
+
+	t.Run("a path staying in an allowed endpoint is sent normalized", func(t *testing.T) {
+		d := newSigV4Datasource(t)
+		h := newSigV4Proxy(t, d, staticSigV4())
+		h.Config.AllowedEndpoints = allowPublic
+		h.Path = "/public/a/..//b"
+		rec, err := serveSigV4(h, sigV4TestBody)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, rec.Code)
+		got, _ := d.last(t)
+		assert.Equal(t, "/public/b", got.URL.Path)
+	})
+}
+
+// TestHTTPProxy_serve_sigV4StaysUnderTheDatasourcePath verifies that the dot segments of the request cannot remove
+// segments of the path of the datasource URL, to reach another resource (e.g. another workspace) with its credentials.
+func TestHTTPProxy_serve_sigV4StaysUnderTheDatasourcePath(t *testing.T) {
+	d := newSigV4Datasource(t)
+	h := newSigV4Proxy(t, d, staticSigV4())
+	h.Config.URL = common.MustParseURL(d.URL + "/workspaces/ws-1")
+	h.Path = "/../ws-2/api/v1/query"
+	rec, err := serveSigV4(h, sigV4TestBody)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, rec.Code)
+	got, body := d.last(t)
+	assert.Equal(t, "/workspaces/ws-1/ws-2/api/v1/query", got.URL.Path)
+	proxytest.RequireValidSigV4(t, got, body, aws.Credentials{AccessKeyID: "AKIDSTATIC", SecretAccessKey: "static-secret"}, sigV4TestService, sigV4TestRegion)
+}
+
+// TestHTTPProxy_serve_sigV4WithoutForwardedFor verifies the signature when the header policy of the datasource drops
+// X-Forwarded-For: the header is then left empty so ReverseProxy doesn't add it, and it must not be signed as it is not sent.
+func TestHTTPProxy_serve_sigV4WithoutForwardedFor(t *testing.T) {
+	for name, configure := range map[string]func(c *datasourceHTTP.Config){
+		"dropped":     func(c *datasourceHTTP.Config) { c.DropHeaders = []string{"X-Forwarded-For"} },
+		"not allowed": func(c *datasourceHTTP.Config) { c.AllowHeaders = []string{"Content-Type", "X-Amz-Target"} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newSigV4Datasource(t)
+			h := newSigV4Proxy(t, d, staticSigV4())
+			configure(h.Config)
+			rec, err := serveSigV4(h, sigV4TestBody)
+			require.NoError(t, err)
+			require.Equal(t, http.StatusOK, rec.Code)
+			got, body := d.last(t)
+			assert.Empty(t, got.Header.Values("X-Forwarded-For"))
+			proxytest.RequireValidSigV4(t, got, body, aws.Credentials{AccessKeyID: "AKIDSTATIC", SecretAccessKey: "static-secret"}, sigV4TestService, sigV4TestRegion)
+		})
+	}
+}

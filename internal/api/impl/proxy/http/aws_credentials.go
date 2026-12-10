@@ -25,8 +25,10 @@ import (
 	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/credentials/endpointcreds"
 	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
+	"golang.org/x/sync/singleflight"
 )
 
 const (
@@ -40,6 +42,9 @@ const (
 	awsCredentialsRetryInterval = 5 * time.Second
 	// awsCredentialsRetrievalTimeout bounds a retrieval. It is required because aws.CredentialsCache
 	// strips the cancellation and the deadline of the caller from the context given to the provider.
+	// It is also the timeout of each request of the AWS SDK to the credential sources (see NewAWSCredentialsCache):
+	// the SDK keeps the credentials of the default chain in its own aws.CredentialsCache, so without it a request that
+	// never gets an answer would run forever, and the next retrievals would wait for it.
 	awsCredentialsRetrievalTimeout = 30 * time.Second
 	// awsCredentialsExpiryWindow is how long before its expiration a credential is refreshed.
 	awsCredentialsExpiryWindow = 30 * time.Second
@@ -81,7 +86,7 @@ func hashAWSCredentialsSettings(settings awsCredentialsSettings) [sha256.Size]by
 //   - With a role ARN, the role is assumed with the access key if any, or with the default chain.
 //
 // httpClient is given to the AWS SDK so the providers can share a connection pool to AWS (the SDK may still clone it
-// depending on its settings). It can be nil.
+// depending on its settings). Its timeout bounds the requests to the credential sources. It can be nil.
 func newAWSCredentialsProvider(ctx context.Context, s awsCredentialsSettings, httpClient aws.HTTPClient) (aws.CredentialsProvider, error) {
 	if s.AccessKey != "" && s.RoleARN == "" {
 		// Nothing to retrieve, refresh or remember: no need for the AWS config, a cache or a failure memo.
@@ -100,7 +105,12 @@ func newAWSCredentialsProvider(ctx context.Context, s awsCredentialsSettings, ht
 		}),
 	}
 	if httpClient != nil {
-		opts = append(opts, config.WithHTTPClient(httpClient))
+		opts = append(opts,
+			config.WithHTTPClient(httpClient),
+			// The other credential sources (STS, the instance metadata service) use the HTTP client of the config, but the
+			// container credentials endpoint (ECS, EKS Pod Identity) would use its own client, without timeout.
+			config.WithEndpointCredentialOptions(func(o *endpointcreds.Options) { o.HTTPClient = httpClient }),
+		)
 	}
 	if s.AccessKey != "" {
 		opts = append(opts, config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(s.AccessKey, s.SecretKey, "")))
@@ -193,7 +203,9 @@ type AWSCredentialsCache struct {
 	// httpClient is given to all the providers so they can share a connection pool to AWS. The AWS SDK clones a BuildableClient
 	// in some modes (AWS_CA_BUNDLE set, non-legacy defaults mode, read-timeout rollout): the pool is then not shared.
 	httpClient aws.HTTPClient
-	lastSweep  time.Time
+	// builds shares the build of a provider between the concurrent requests missing the same entry (see get).
+	builds    singleflight.Group
+	lastSweep time.Time
 	// now is overridable for testing purpose.
 	now func() time.Time
 }
@@ -203,7 +215,7 @@ type AWSCredentialsCache struct {
 func NewAWSCredentialsCache() *AWSCredentialsCache {
 	return &AWSCredentialsCache{
 		entries:    make(map[string]*awsCredentialsEntry),
-		httpClient: awshttp.NewBuildableClient(),
+		httpClient: awshttp.NewBuildableClient().WithTimeout(awsCredentialsRetrievalTimeout),
 		now:        time.Now,
 	}
 }
@@ -211,17 +223,38 @@ func NewAWSCredentialsCache() *AWSCredentialsCache {
 // get returns the provider cached for the given key if it has been built from the same settings (configHash).
 // Otherwise, it builds a new one with the given function, which replaces the entry of the key.
 // The errors of the build function are not cached.
-func (c *AWSCredentialsCache) get(key string, configHash [sha256.Size]byte, build func() (aws.CredentialsProvider, error)) (aws.CredentialsProvider, error) {
+//
+// The concurrent requests missing the same entry share one build: loading the AWS config reads the shared config files
+// of the AWS SDK and, with AWS_DEFAULTS_MODE=auto, queries the instance metadata service. The build is done outside the
+// lock, so it doesn't block the requests of the other secrets. It doesn't depend on the request that started it, so it
+// doesn't fail for the other requests when this one is canceled: awsCredentialsRetrievalTimeout bounds it instead.
+func (c *AWSCredentialsCache) get(ctx context.Context, key string, configHash [sha256.Size]byte, build func(ctx context.Context) (aws.CredentialsProvider, error)) (aws.CredentialsProvider, error) {
 	if p := c.lookup(key, configHash); p != nil {
 		return p, nil
 	}
-	// Build outside the lock: it reads the shared config files of the AWS SDK,
-	// and it must not block the requests of the other secrets.
-	p, err := build()
-	if err != nil {
-		return nil, err
+	// The hash has a fixed length: the flight key is unambiguous.
+	flight := c.builds.DoChan(key+string(configHash[:]), func() (any, error) {
+		// A build sharing this flight key may have been stored since the lookup of this request.
+		if p := c.lookup(key, configHash); p != nil {
+			return p, nil
+		}
+		buildCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), awsCredentialsRetrievalTimeout)
+		defer cancel()
+		p, err := build(buildCtx)
+		if err != nil {
+			return nil, err
+		}
+		return c.store(key, configHash, p), nil
+	})
+	select {
+	case res := <-flight:
+		if res.Err != nil {
+			return nil, res.Err
+		}
+		return res.Val.(aws.CredentialsProvider), nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
-	return c.store(key, configHash, p), nil
 }
 
 func (c *AWSCredentialsCache) lookup(key string, configHash [sha256.Size]byte) aws.CredentialsProvider {
@@ -242,8 +275,7 @@ func (c *AWSCredentialsCache) store(key string, configHash [sha256.Size]byte, p 
 	defer c.mutex.Unlock()
 	now := c.now()
 	if e, ok := c.entries[key]; ok && e.configHash == configHash {
-		// Another request built the same provider concurrently. The first stored one wins,
-		// so only one provider (and one set of calls to AWS) is used for the key.
+		// The stored provider is kept, so only one provider (and one set of calls to AWS) is used for the key.
 		e.lastUsed = now
 		return e.provider
 	}

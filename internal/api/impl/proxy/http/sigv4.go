@@ -121,17 +121,17 @@ func (rt *sigV4RoundTripper) RoundTrip(req *http.Request) (*http.Response, error
 		}
 	}
 
-	// Normalize the path as AWS documents it (duplicate slashes and dot segments), like prometheus/sigv4 does,
-	// without turning an empty path into "." or dropping the trailing slash.
-	// The signed path and the sent one are the same.
-	// https://docs.aws.amazon.com/general/latest/gr/sigv4-create-canonical-request.html
-	if cleaned := path.Clean(signReq.URL.Path); cleaned != "." {
-		if cleaned != "/" && strings.HasSuffix(signReq.URL.Path, "/") {
-			cleaned += "/"
-		}
-		signReq.URL.Path = cleaned
-	}
+	// The signed path and the sent one are the same. The part of the path coming from the request has already been
+	// normalized by Serve, before the allowed endpoints are checked: this only normalizes the path of the datasource URL.
+	signReq.URL.Path = normalizeSigV4Path(signReq.URL.Path)
 
+	// ReverseProxy leaves X-Forwarded-For without value when the header policy of the datasource drops it, so it doesn't
+	// add it again (see filterHeaders). A header without value is not sent, so it must not be signed either.
+	for name, values := range signReq.Header {
+		if len(values) == 0 {
+			delete(signReq.Header, name)
+		}
+	}
 	for _, name := range sigV4UnsignedHeaders {
 		signReq.Header.Del(name)
 	}
@@ -144,4 +144,18 @@ func (rt *sigV4RoundTripper) RoundTrip(req *http.Request) (*http.Response, error
 		}
 	}
 	return rt.next.RoundTrip(signReq)
+}
+
+// normalizeSigV4Path normalizes a path as AWS documents it for the signature (duplicate slashes and dot segments), like
+// prometheus/sigv4 does, without turning an empty path into "." or dropping the trailing slash.
+// https://docs.aws.amazon.com/general/latest/gr/sigv4-create-canonical-request.html
+func normalizeSigV4Path(p string) string {
+	cleaned := path.Clean(p)
+	if cleaned == "." {
+		return p
+	}
+	if cleaned != "/" && strings.HasSuffix(p, "/") {
+		cleaned += "/"
+	}
+	return cleaned
 }
