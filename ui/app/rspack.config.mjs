@@ -46,6 +46,9 @@ const localAliases = {
 
 const sharedAliases = {
   '@perses-dev/explore': resolve(sharedPackagesPath, 'explore/src'),
+  // rspack resolves aliased directories with JS extensions only, so CSS entries point at files.
+  '@perses-dev/components/next/css$': resolve(sharedPackagesPath, 'components/src/next/css/index.css'),
+  '@perses-dev/design-tokens/css$': resolve(sharedPackagesPath, 'design-tokens/dist/css/index.css'),
   '@perses-dev/components': resolve(sharedPackagesPath, 'components/src'),
   '@perses-dev/dashboards': resolve(sharedPackagesPath, 'dashboards/src'),
   '@perses-dev/plugin-system': resolve(sharedPackagesPath, 'plugin-system/src'),

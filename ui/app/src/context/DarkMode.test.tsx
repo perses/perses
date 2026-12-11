@@ -11,6 +11,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { useComponents } from '@perses-dev/components/next';
+import { defaultComponents } from '@perses-dev/components/next/primitives/defaults';
 import { render, screen } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import type { Mock } from 'vitest';
@@ -48,6 +50,11 @@ vi.mock('../model/config-client', () => ({
 function DarkModeConsumer(): ReactElement {
   const { isDarkModeEnabled } = useDarkMode();
   return <span>{isDarkModeEnabled ? 'dark' : 'light'}</span>;
+}
+
+function NextComponentsConsumer(): ReactElement {
+  const { components } = useComponents();
+  return <span data-testid="next">{components.Select === defaultComponents.Select ? 'default' : 'other'}</span>;
 }
 
 describe('DarkModeContextProvider', () => {
@@ -89,5 +96,18 @@ describe('DarkModeContextProvider', () => {
     );
 
     expect(screen.queryByText('dark')).not.toBeNull();
+  });
+
+  it('mounts the next components provider and theme mode for its children', () => {
+    mockStoredDarkMode = true;
+    render(
+      <DarkModeContextProvider>
+        <NextComponentsConsumer />
+      </DarkModeContextProvider>,
+    );
+
+    const consumer = screen.getByTestId('next');
+    expect(consumer).toHaveTextContent('default');
+    expect(consumer.closest('[data-perses-mode]')).toHaveAttribute('data-perses-mode', 'dark');
   });
 });
