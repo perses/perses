@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Box, Stack, Typography, IconButton, ListItemButton, useTheme } from '@mui/material';
+import { Box, Stack, Typography, IconButton, ListItemButton } from '@mui/material';
 import type { FolderItem, FolderResource } from '@perses-dev/client';
 import { getResourceDisplayName } from '@perses-dev/components';
 import ChevronDownIcon from 'mdi-material-ui/ChevronDown';
@@ -189,7 +189,6 @@ export const FolderTree = ({
   isPathExpanded,
   toggleFolder,
 }: FolderTreeProps): ReactElement => {
-  const theme = useTheme();
   const isMobile = useIsMobileSize();
   const cursor = targetPath ? [...(targetPath.path ?? [])] : [];
   const rootUrl = getFolderUrl(projectName, folder.metadata.name);

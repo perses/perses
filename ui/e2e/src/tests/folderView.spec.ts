@@ -42,7 +42,7 @@ const folder = {
       },
       {
         kind: 'Dashboard',
-        name: 'Overview',
+        name: 'tagfilter-jupiter',
       },
     ],
   },
@@ -74,22 +74,6 @@ test.describe('Folder View', () => {
     await expect(page.getByRole('heading', { name: 'E2E Root' })).toBeVisible();
 
     await expect(page.getByRole('navigation', { name: 'Folders' })).toBeVisible();
-  });
-
-  test('preserves table row positions on hover', async ({ page }) => {
-    await page.goto(ROOT_URL);
-
-    const rows = page.getByRole('table').getByRole('row');
-
-    await expect(rows).toHaveCount(3);
-
-    const before = await rows.nth(2).boundingBox();
-
-    expect(before).not.toBeNull();
-
-    await rows.nth(1).hover();
-
-    expect(await rows.nth(2).boundingBox()).toEqual(before);
   });
 
   test('reveals the selected folder without scrolling the window', async ({ page }) => {
@@ -187,7 +171,7 @@ test.describe('Folder View', () => {
                 items: [
                   {
                     kind: 'Dashboard',
-                    name: 'Overview',
+                    name: 'tagfilter-jupiter',
                   },
                 ],
               },
@@ -201,8 +185,10 @@ test.describe('Folder View', () => {
 
     await expect(page.getByRole('heading', { name: 'nested' })).toBeVisible();
 
-    const dashboardUrl = '/projects/testing/dashboards/Overview';
-    const dashboardLink = page.getByRole('table').getByRole('link', { name: 'Overview' });
+    const dashboardUrl = '/projects/testing/dashboards/tagfilter-jupiter';
+    const dashboardLink = page
+      .getByRole('list', { name: 'Folder contents' })
+      .getByRole('link', { name: 'TagFilter Jupiter', exact: true });
 
     await expect(dashboardLink).toBeVisible();
 
@@ -234,11 +220,11 @@ test.describe('Folder View', () => {
     await page.goto(ROOT_URL);
 
     const tree = page.getByRole('navigation', { name: 'Folders' });
-    const table = page.getByRole('table');
+    const list = page.getByRole('list', { name: 'Folder contents' });
 
     await expect(tree.getByRole('link', { name: 'duplicate', exact: true })).toHaveCount(2);
 
-    const links = table.getByRole('link', { name: 'duplicate', exact: true });
+    const links = list.getByRole('link', { name: 'duplicate', exact: true });
 
     await expect(links).toHaveCount(2);
 
@@ -283,7 +269,7 @@ test.describe('Folder View', () => {
     await retryButton.click();
 
     await expect(page.getByRole('heading', { name: 'E2E Root' })).toBeVisible();
-    await expect(page.getByRole('table')).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Folder contents' })).toBeVisible();
   });
 
   test('displays an access-denied error for HTTP 403', async ({ page }) => {
@@ -335,7 +321,7 @@ test.describe('Folder View', () => {
 
     await expect(page.getByRole('heading', { name: 'Path not found' })).toBeVisible();
 
-    await expect(page.getByRole('table')).toHaveCount(0);
+    await expect(page.getByRole('list', { name: 'Folder contents' })).toHaveCount(0);
 
     const recoveryLink = page.getByRole('link', { name: 'Back to deep' });
 
@@ -344,7 +330,7 @@ test.describe('Folder View', () => {
     await recoveryLink.click();
 
     await expect(page).toHaveURL(`${ROOT_URL}/deep`);
-    await expect(page.getByRole('table')).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Folder contents' })).toBeVisible();
 
     await expect(page.getByRole('heading', { name: 'Path not found' })).toHaveCount(0);
   });
@@ -355,27 +341,27 @@ test.describe('Folder View', () => {
     await expect(page.getByRole('heading', { name: 'E2E Root' })).toBeVisible();
 
     const tree = page.getByRole('navigation', { name: 'Folders' });
-    const table = page.getByRole('table');
+    const list = page.getByRole('list', { name: 'Folder contents' });
 
     await expect(tree).toBeVisible();
-    await expect(table).toBeVisible();
+    await expect(list).toBeVisible();
 
     await expect(tree.getByRole('link', { name: 'E2E Root' })).toHaveAttribute('aria-current', 'page');
 
     await expect(tree.getByRole('link', { name: 'deep' })).toBeVisible();
-    await expect(table.getByRole('link', { name: 'deep' })).toBeVisible();
+    await expect(list.getByRole('link', { name: 'deep' })).toBeVisible();
   });
 
   test('navigates through nested folders with encoded slashes', async ({ page }) => {
     await page.goto(ROOT_URL);
 
-    const table = page.getByRole('table');
+    const list = page.getByRole('list', { name: 'Folder contents' });
 
-    await table.getByRole('link', { name: 'deep' }).click();
+    await list.getByRole('link', { name: 'deep' }).click();
 
     await expect(page).toHaveURL(`${ROOT_URL}/deep`);
 
-    await table.getByRole('link', { name: 'SRE / Ops' }).click();
+    await list.getByRole('link', { name: 'SRE / Ops' }).click();
     await expect(page).toHaveTitle(/^SRE \/ Ops \|/);
 
     await expect(page).toHaveURL(`${ROOT_URL}/deep/SRE%20%2F%20Ops`);
@@ -392,7 +378,7 @@ test.describe('Folder View', () => {
 
     const folderUrl = `${ROOT_URL}/deep/100%25%20CPU`;
 
-    const folderLink = page.getByRole('table').getByRole('link', { name: '100% CPU' });
+    const folderLink = page.getByRole('list', { name: 'Folder contents' }).getByRole('link', { name: '100% CPU' });
 
     await expect(folderLink).toHaveAttribute('href', folderUrl);
 
@@ -464,14 +450,14 @@ test.describe('Folder View', () => {
     const nestedUrl = `${deepUrl}/SRE%20%2F%20Ops`;
 
     await page.goto(ROOT_URL);
-    const table = page.getByRole('table');
+    const list = page.getByRole('list', { name: 'Folder contents' });
 
-    await table.getByRole('link', { name: 'deep' }).click();
+    await list.getByRole('link', { name: 'deep' }).click();
 
     await expect(page).toHaveURL(deepUrl);
     await expect(page.getByRole('heading', { name: 'deep' })).toBeVisible();
 
-    await table.getByRole('link', { name: 'SRE / Ops' }).click();
+    await list.getByRole('link', { name: 'SRE / Ops' }).click();
 
     await expect(page).toHaveURL(nestedUrl);
     await expect(page.getByRole('heading', { name: 'SRE / Ops' })).toBeVisible();
@@ -537,8 +523,8 @@ test.describe('Folder View', () => {
 
     await expect(page.getByRole('heading', { name: 'E2E Root' })).toBeVisible();
 
-    await expect(page.getByRole('table')).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Folder contents' })).toBeVisible();
 
-    await expect(page.getByRole('table').getByRole('link', { name: 'deep' })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Folder contents' }).getByRole('link', { name: 'deep' })).toBeVisible();
   });
 });

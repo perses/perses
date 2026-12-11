@@ -16,18 +16,10 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { VirtuosoMockContext } from 'react-virtuoso';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FolderContents } from './FolderContents';
 import { renderWithoutRipple as render } from './folderTestUtil';
-
-// The real Table uses virtualization. Provide stable viewport
-// dimensions so rows can render in the test environment.
-const VIRTUOSO_DIMENSIONS = {
-  viewportHeight: 600,
-  itemHeight: 50,
-};
 
 const ROOT_URL = '/projects/myproject/folders/root';
 
@@ -107,12 +99,10 @@ function renderContents({
   return {
     ...render(
       <QueryClientProvider client={queryClient}>
-        <VirtuosoMockContext.Provider value={VIRTUOSO_DIMENSIONS}>
-          <MemoryRouter initialEntries={[ROOT_URL]}>
-            <FolderContents items={items} projectName={projectName} rootFolder={rootFolder} folderPath={folderPath} />
-            <LocationIndicator />
-          </MemoryRouter>
-        </VirtuosoMockContext.Provider>
+        <MemoryRouter initialEntries={[ROOT_URL]}>
+          <FolderContents items={items} projectName={projectName} rootFolder={rootFolder} folderPath={folderPath} />
+          <LocationIndicator />
+        </MemoryRouter>
       </QueryClientProvider>,
     ),
     queryClient,
@@ -180,12 +170,15 @@ describe('FolderContents integration', () => {
     }
   });
 
-  it('renders folders and dashboards using the real Table', async () => {
+  it('renders folders and dashboards in the list', async () => {
     renderContents();
 
-    expect(screen.getByText('Name')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Folder contents' })).toBeInTheDocument();
+
     expect(await screen.findByRole('link', { name: 'Monitoring' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Cluster Overview' })).toBeInTheDocument();
+
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
   });
 
   it('shows only immediate children of the selected folder', async () => {
@@ -269,7 +262,7 @@ describe('FolderContents integration', () => {
     expect(screen.getByRole('link', { name: '100% CPU' })).toHaveAttribute('href', `${ROOT_URL}/100%25%20CPU`);
   });
 
-  it('renders the empty state without the table', () => {
+  it('renders the empty state without the list', () => {
     renderContents({ items: [] });
 
     expect(
@@ -281,8 +274,7 @@ describe('FolderContents integration', () => {
 
     expect(screen.getByText('No folders or dashboards to display.')).toBeInTheDocument();
 
-    expect(screen.queryByText('Name')).not.toBeInTheDocument();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Folder contents' })).not.toBeInTheDocument();
   });
 
   it('shows a tooltip with the complete folder name', async () => {
@@ -319,7 +311,7 @@ describe('FolderContents integration', () => {
       }),
     ).toBeInTheDocument();
 
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Folder contents' })).not.toBeInTheDocument();
   });
 
   it('preserves dashboard references when the dashboard query fails', async () => {

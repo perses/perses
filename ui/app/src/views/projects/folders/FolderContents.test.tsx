@@ -17,13 +17,10 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { VirtuosoMockContext } from 'react-virtuoso';
 import { describe, expect, it, vi } from 'vitest';
 
 import { FolderContents } from './FolderContents';
 import { renderWithoutRipple as render } from './folderTestUtil';
-
-const VIRTUOUS_VALUE = { viewportHeight: 600, itemHeight: 50 };
 
 const ROOT_URL = '/projects/myproject/folders/root';
 
@@ -72,12 +69,10 @@ function renderContents({
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <VirtuosoMockContext.Provider value={VIRTUOUS_VALUE}>
-        <MemoryRouter initialEntries={[ROOT_URL]}>
-          <FolderContents items={items} projectName={projectName} rootFolder={rootFolder} folderPath={folderPath} />
-          <LocationIndicator />
-        </MemoryRouter>
-      </VirtuosoMockContext.Provider>
+      <MemoryRouter initialEntries={[ROOT_URL]}>
+        <FolderContents items={items} projectName={projectName} rootFolder={rootFolder} folderPath={folderPath} />
+        <LocationIndicator />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -90,12 +85,10 @@ describe('FolderContents', () => {
   it('renders immediate folders and dashboards', () => {
     renderContents();
 
-    expect(screen.getByRole('table')).toBeInTheDocument();
-
-    expect(screen.getByRole('columnheader', { name: 'Name' })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Folder contents' })).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
 
     expect(screen.getByRole('link', { name: 'Monitoring' })).toBeInTheDocument();
-
     expect(screen.getByRole('link', { name: 'Cluster Overview' })).toBeInTheDocument();
   });
 
@@ -197,7 +190,7 @@ describe('FolderContents', () => {
 
     expect(screen.getByText('No folders or dashboards to display.')).toBeInTheDocument();
 
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Folder contents' })).not.toBeInTheDocument();
 
     expect(screen.getByRole('link', { name: 'Browse dashboards' })).toHaveAttribute(
       'href',
