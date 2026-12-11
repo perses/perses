@@ -108,19 +108,14 @@ export function useDeleteFolderMutation(): UseMutationResult<FolderResource, Sta
       return entity;
     },
     onSuccess: (entity: FolderResource) => {
-      queryClient.removeQueries({
-        queryKey: [resource, entity.metadata.project, entity.metadata.name],
-      });
+      queryClient.removeQueries({ queryKey: [resource, entity.metadata.project, entity.metadata.name] });
       return queryClient.invalidateQueries({ queryKey: [resource] });
     },
   });
 }
 
 function createFolder(entity: FolderResource): Promise<FolderResource> {
-  const url = buildURL({
-    resource: resource,
-    project: entity.metadata.project,
-  });
+  const url = buildURL({ resource: resource, project: entity.metadata.project });
   return fetchJson<FolderResource>(url, {
     method: HTTPMethodPOST,
     headers: HTTPHeader,
@@ -136,22 +131,14 @@ function getFolders(project?: string, metadataOnly: boolean = false, name?: stri
   if (name) {
     queryParams.set('name', name);
   }
-  const url = buildURL({
-    resource: resource,
-    project: project,
-    queryParams: queryParams,
-  });
+  const url = buildURL({ resource: resource, project: project, queryParams: queryParams });
   return fetchJson<FolderResource[]>(url, {
     method: HTTPMethodGET,
     headers: HTTPHeader,
   });
 }
 function updateFolder(entity: FolderResource): Promise<FolderResource> {
-  const url = buildURL({
-    resource: resource,
-    project: entity.metadata.project,
-    name: entity.metadata.name,
-  });
+  const url = buildURL({ resource: resource, project: entity.metadata.project, name: entity.metadata.name });
   return fetchJson<FolderResource>(url, {
     method: HTTPMethodPUT,
     headers: HTTPHeader,
@@ -160,11 +147,7 @@ function updateFolder(entity: FolderResource): Promise<FolderResource> {
 }
 
 function deleteFolder(entity: FolderResource): Promise<Response> {
-  const url = buildURL({
-    resource: resource,
-    project: entity.metadata.project,
-    name: entity.metadata.name,
-  });
+  const url = buildURL({ resource: resource, project: entity.metadata.project, name: entity.metadata.name });
   return fetch(url, {
     method: HTTPMethodDELETE,
     headers: HTTPHeader,
