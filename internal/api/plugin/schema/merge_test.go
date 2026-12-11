@@ -271,3 +271,95 @@ spec: {calculation: "invalid"}
 	require.Error(t,
 		definition.Unify(invalid).Validate(cue.Concrete(true)))
 }
+
+// TestGenerateSchemaDefinitionsLanguageVersions checks the schemas served for the plugins written for different CUE
+// language versions, which are composed in schemas written for the language version of the served schemas.
+func TestGenerateSchemaDefinitionsLanguageVersions(t *testing.T) {
+	testSuites := []struct {
+		title   string
+		files   map[string]string
+		kind    string
+		valid   string
+		invalid string
+	}{
+		{
+			title: "plugin of an older language version using the experiment of the strict embedding",
+			files: map[string]string{
+				"cue.mod/module.cue": "module: \"example.com/experiment@v0\"\nlanguage: version: \"v0.17.1\"\n",
+				"panel.cue":          "@experiment(explicitopen)\n\npackage model\n\nkind: \"ExperimentChart\"\nspec: close({\n\t#base...\n\tc: string\n})\n\n#base: a: string\n",
+			},
+			kind:    "ExperimentChart",
+			valid:   `{a: "a", c: "c"}`,
+			invalid: `{a: "a", c: "c", unknown: true}`,
+		},
+		{
+			title: "plugin without CUE module declaring the language version of the served schemas",
+			files: map[string]string{
+				"panel.cue": "@version(\"v0.18.0\")\n\npackage model\n\nkind: \"VersionChart\"\nspec: close({\n\tthresholds?: [string]~(Name,_): name: Name\n})\n",
+			},
+			kind:    "VersionChart",
+			valid:   `{thresholds: warn: name: "warn"}`,
+			invalid: `{thresholds: warn: name: "crit"}`,
+		},
+		{
+			title: "plugin without CUE module declaring an older language version with an alias",
+			files: map[string]string{
+				"panel.cue": "@version(\"v0.17.1\")\n\npackage model\n\nkind: \"LegacyAliasChart\"\nspec: close({\n\tthresholds?: [Name=string]: name: Name\n})\n",
+			},
+			kind:    "LegacyAliasChart",
+			valid:   `{thresholds: warn: name: "warn"}`,
+			invalid: `{thresholds: warn: name: "crit"}`,
+		},
+		{
+			title: "plugin without CUE module declaring an older language version with an embedded definition",
+			files: map[string]string{
+				"panel.cue": "@version(\"v0.17.1\")\n\npackage model\n\nkind: \"LegacyEmbeddingChart\"\nspec: close({\n\t#base\n\tc: string\n})\n\n#base: a: string\n",
+			},
+			kind:    "LegacyEmbeddingChart",
+			valid:   `{a: "a", c: "c"}`,
+			invalid: `{a: "a", c: "c", unknown: true}`,
+		},
+		{
+			title: "plugin without CUE module whose files are written for different language versions",
+			files: map[string]string{
+				"panel.cue": "@version(\"v0.17.0\")\n\npackage model\n\nkind: \"MixedChart\"\nspec: close({\n\tb?: #B\n})\n",
+				// without @version, the file is written for the fallback language version
+				"defs.cue": "package model\n\n#A: a: string\n#B: {\n\t#A\n\tb: string\n}\n",
+			},
+			kind:    "MixedChart",
+			valid:   `{b: {a: "a", b: "b"}}`,
+			invalid: `{b: {a: "a", b: "b", c: "c"}}`,
+		},
+	}
+	for _, test := range testSuites {
+		t.Run(test.title, func(t *testing.T) {
+			schema := loadSchemaFromTestdata(t, writeTestFiles(t, test.files))
+			result, err := GenerateSchemaDefinitions(cuecontext.New(), []LoadSchema{schema})
+			require.NoError(t, err)
+			output, err := apiCue.Marshal(result)
+			require.NoError(t, err)
+
+			ctx := cuecontext.New()
+			served := ctx.CompileBytes(output)
+			require.NoError(t, served.Err(), string(output))
+			definition := served.LookupPath(cue.MakePath(cue.Def("#" + test.kind)))
+			require.True(t, definition.Exists())
+			valid := ctx.CompileString(`kind: "` + test.kind + `", spec: ` + test.valid)
+			assert.NoError(t, definition.Unify(valid).Validate(cue.Concrete(true)))
+			invalid := ctx.CompileString(`kind: "` + test.kind + `", spec: ` + test.invalid)
+			assert.Error(t, definition.Unify(invalid).Validate(cue.Concrete(true)))
+		})
+	}
+}
+
+// writeTestFiles writes the files in a new temporary directory and returns it.
+func writeTestFiles(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, content := range files {
+		path := filepath.Join(dir, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750))
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+	}
+	return dir
+}

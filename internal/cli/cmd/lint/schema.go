@@ -25,8 +25,10 @@ import (
 	"cuelang.org/go/cue/ast"
 	"cuelang.org/go/cue/cuecontext"
 	cueErrors "cuelang.org/go/cue/errors"
+	"cuelang.org/go/cue/parser"
 	cueJSON "cuelang.org/go/encoding/json"
 	cueYAML "cuelang.org/go/encoding/yaml"
+	apiCue "github.com/perses/perses/internal/api/cue"
 	modelV1 "github.com/perses/perses/pkg/model/api/v1"
 )
 
@@ -39,7 +41,13 @@ func loadDashboardSchema(path string) (*dashboardSchema, error) {
 		return nil, err
 	}
 	ctx := cuecontext.New()
-	root := ctx.CompileBytes(data, cue.Filename(path))
+	// The schemas served by the older servers don't declare their language version: they have the semantics of
+	// apiCue.LegacyLanguageVersion, not of the version of CUE used by percli. A @version attribute overrides it.
+	f, err := parser.ParseFile(path, data, parser.Version(apiCue.LegacyLanguageVersion))
+	if err != nil {
+		return nil, fmt.Errorf("unable to load the schema %q: %w", path, err)
+	}
+	root := ctx.BuildFile(f)
 	if root.Err() != nil {
 		return nil, fmt.Errorf("unable to load the schema %q: %w", path, root.Err())
 	}

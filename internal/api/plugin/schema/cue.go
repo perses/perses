@@ -24,6 +24,7 @@ import (
 	"cuelang.org/go/cue/cuecontext"
 	"cuelang.org/go/cue/errors"
 	"cuelang.org/go/cue/load"
+	apiCue "github.com/perses/perses/internal/api/cue"
 	"github.com/perses/spec/go/plugin"
 	"github.com/sirupsen/logrus"
 )
@@ -72,7 +73,10 @@ func LoadModelSchema(schemaPath string) (string, *build.Instance, error) {
 func LoadSchemaInstance(schemaPath string, pkg string) (*build.Instance, error) {
 	// load the cue files into build.Instances slice
 	// package `model` is imposed so that we don't mix model-related files with migration-related files
-	buildInstances := load.Instances([]string{}, &load.Config{Dir: schemaPath, Package: pkg})
+	// A schema outside a CUE module would be evaluated with the latest language version, which rejects syntax and
+	// embeddings allowed by the versions the plugins are written for. The version of a module, or the @version
+	// attribute of a file outside a module, takes precedence over this fallback.
+	buildInstances := load.Instances([]string{}, &load.Config{Dir: schemaPath, Package: pkg, LanguageVersion: apiCue.LegacyLanguageVersion})
 	// we strongly assume that only 1 buildInstance should be returned, otherwise we skip it
 	// TODO can probably be improved
 	if len(buildInstances) != 1 {

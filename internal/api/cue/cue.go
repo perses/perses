@@ -20,8 +20,11 @@ import (
 	"cuelang.org/go/cue"
 	"cuelang.org/go/cue/ast"
 	"cuelang.org/go/cue/ast/astutil"
+	"cuelang.org/go/cue/build"
+	"cuelang.org/go/cue/cuecontext"
 	"cuelang.org/go/cue/format"
 	"cuelang.org/go/cue/token"
+	"cuelang.org/go/mod/modfile"
 	"github.com/sirupsen/logrus"
 )
 
@@ -66,7 +69,23 @@ func ValueToASTExpr(v cue.Value) (ast.Expr, error) {
 	return expr, nil
 }
 
+// SchemaLanguageVersion is the CUE language version of the schemas served by Perses. The plugin schemas written for an
+// older version are upgraded to it with UpgradeExpr before they are composed.
+const SchemaLanguageVersion = "v0.18.0"
+
+// LegacyLanguageVersion is the language version of the plugin schemas that don't declare one, and of the schemas served
+// by the servers before Perses declared their language version. Without a language version, CUE would evaluate them
+// for its own version: from v0.18.0, the strict embedding rejects the fields declared next to an embedded definition,
+// like `query` in `{#Selector, query: string}`.
+const LegacyLanguageVersion = "v0.17.1"
+
+// Marshal exports the value as the CUE source of a schema served by Perses.
+// The source declares SchemaLanguageVersion, so that it is evaluated the same way whatever the version of CUE used.
 func Marshal(v cue.Value) ([]byte, error) {
+	v, err := atSchemaLanguageVersion(v)
+	if err != nil {
+		return nil, err
+	}
 	// generate expr
 	node := v.Syntax(
 		cue.InlineImports(true),
@@ -81,7 +100,25 @@ func Marshal(v cue.Value) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("could not format CUE value: %w", err)
 	}
-	return data, nil
+	return append(fmt.Appendf(nil, "@version(%q)\n\n", SchemaLanguageVersion), data...), nil
+}
+
+// atSchemaLanguageVersion returns v as a value of an instance declaring SchemaLanguageVersion.
+// The syntax of a value is exported for the language version of its instance, and for the latest one supported by the
+// CUE library when it has none, like a value composed from several schemas. The latest version can be more recent than
+// the version declared by Marshal, and write a syntax that this version rejects.
+func atSchemaLanguageVersion(v cue.Value) (cue.Value, error) {
+	inst := build.NewContext().NewInstance("", nil)
+	inst.ModuleFile = &modfile.File{Language: &modfile.Language{Version: SchemaLanguageVersion}}
+	if err := inst.AddSyntax(&ast.File{Decls: []ast.Decl{&ast.Field{Label: ast.NewIdent("value"), Value: ast.NewStruct()}}}); err != nil {
+		return cue.Value{}, fmt.Errorf("could not create the schema instance: %w", err)
+	}
+	root := cuecontext.New().BuildInstance(inst)
+	if root.Err() != nil {
+		return cue.Value{}, fmt.Errorf("could not build the schema instance: %w", root.Err())
+	}
+	// the result of Unify has the parent of its receiver, which links it to the instance
+	return root.LookupPath(cue.MakePath(cue.Str("value"))).Unify(v), nil
 }
 
 func postprocessSchemaASTNode(n ast.Node) {
