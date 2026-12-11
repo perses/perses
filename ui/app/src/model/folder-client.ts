@@ -33,6 +33,8 @@ type FolderListOptions = Omit<UseQueryOptions<FolderResource[], StatusError>, 'q
   metadataOnly?: boolean;
 };
 
+type FolderOptions = Omit<UseQueryOptions<FolderResource, StatusError>, 'queryKey' | 'queryFn'>;
+
 /**
  * Returns the list of folders, optionally filtered by project, name prefix, or metadata-only mode.
  */
@@ -44,6 +46,21 @@ export function useFolderList(options: FolderListOptions): UseQueryResult<Folder
       return getFolders(options.project, options.metadataOnly, name);
     },
     ...restOptions,
+  });
+}
+
+/**
+ * Returns a folder by its project and name.
+ */
+export function useFolder(
+  project: string,
+  name: string,
+  options?: FolderOptions,
+): UseQueryResult<FolderResource, StatusError> {
+  return useQuery<FolderResource, StatusError>({
+    queryKey: [resource, project, name],
+    queryFn: () => getFolder(project, name),
+    ...options,
   });
 }
 
@@ -136,6 +153,14 @@ function deleteFolder(entity: FolderResource): Promise<Response> {
   const url = buildURL({ resource: resource, project: entity.metadata.project, name: entity.metadata.name });
   return fetch(url, {
     method: HTTPMethodDELETE,
+    headers: HTTPHeader,
+  });
+}
+
+export function getFolder(project: string, name: string): Promise<FolderResource> {
+  const url = buildURL({ resource, project, name });
+  return fetchJson<FolderResource>(url, {
+    method: HTTPMethodGET,
     headers: HTTPHeader,
   });
 }

@@ -20,6 +20,7 @@ import ViewDashboardOutlineIcon from 'mdi-material-ui/ViewDashboardOutline';
 import type { ReactElement } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 
+import { getFolderUrl } from '../../views/projects/folders/folderPathUtil';
 import type { DashboardTreeTableRow } from './DashboardTreeList';
 
 export interface NameCellProps {
@@ -30,6 +31,7 @@ export interface NameCellProps {
   name: string;
   isOpen: boolean;
   onToggleExpanded: () => void;
+  path: readonly string[];
 }
 
 export function NameCell({
@@ -38,6 +40,7 @@ export function NameCell({
   displayName,
   project,
   name,
+  path,
   isOpen,
   onToggleExpanded,
 }: NameCellProps): ReactElement {
@@ -45,7 +48,8 @@ export function NameCell({
   const paddingLeft = kind === 'Folder' ? depth * 24 : (depth + 1) * 24;
 
   switch (kind) {
-    case 'Folder':
+    case 'Folder': {
+      const [root, ...rest] = [...path, name];
       return (
         <Box sx={{ paddingLeft: `${paddingLeft}px`, display: 'flex', alignItems: 'center', gap: 0.5 }}>
           <IconButton
@@ -57,9 +61,12 @@ export function NameCell({
             {isOpen ? <ChevronDownIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
           </IconButton>
           {isOpen ? <FolderOpenOutlineIcon fontSize="small" /> : <FolderOutlineIcon fontSize="small" />}
-          {displayName}
+          <Link component={RouterLink} to={getFolderUrl(project, root, rest)} color="inherit" underline="hover">
+            {displayName}
+          </Link>
         </Box>
       );
+    }
     case 'NoItems':
       return (
         <Box component="span" sx={{ paddingLeft: `${paddingLeft}px`, color: 'text.secondary', fontStyle: 'italic' }}>

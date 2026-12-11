@@ -137,6 +137,7 @@ function DashboardTreeList({
             displayName={getValue() as string}
             project={row.original.project}
             name={row.original.name}
+            path={row.original.path}
             isOpen={row.getIsExpanded() || !row.getCanExpand()}
             onToggleExpanded={row.getToggleExpandedHandler()}
           />
