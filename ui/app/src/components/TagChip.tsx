@@ -14,13 +14,17 @@
 import type { ChipProps } from '@mui/material';
 import { Chip } from '@mui/material';
 import { chipClasses } from '@mui/material/Chip';
+import { useTheme } from '@mui/material/styles';
 import type { ReactElement } from 'react';
 
-import { tagColors } from '../utils/tagColor';
+import { tagColor } from '../utils/tagColor';
 
-export function TagChip({ label, sx, ...rest }: ChipProps): ReactElement {
-  const name = typeof label === 'string' ? label : '';
-  const { background, text } = tagColors(name);
+type TagChipProps = Omit<ChipProps, 'label'> & { label: string };
+
+export function TagChip({ label, sx, ...rest }: TagChipProps): ReactElement {
+  const theme = useTheme();
+  const background = tagColor(label);
+  const text = theme.palette.getContrastText(background);
   return (
     <Chip
       label={label}
@@ -36,7 +40,7 @@ export function TagChip({ label, sx, ...rest }: ChipProps): ReactElement {
           },
           [`&.${chipClasses.focusVisible}`]: {
             backgroundColor: background,
-            outline: `1px solid ${text}`,
+            outline: `2px solid ${theme.palette.text.primary}`,
             outlineOffset: 2,
           },
         },

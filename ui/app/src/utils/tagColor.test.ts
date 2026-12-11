@@ -11,21 +11,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { tagColors } from './tagColor';
+import { tagColor } from './tagColor';
 
-describe('tagColors', () => {
+describe('tagColor', () => {
   it('keeps one color for a name, whatever the case', () => {
-    expect(tagColors('Fleet')).toEqual(tagColors('fleet'));
-    expect(tagColors('fleet')).toEqual(tagColors('FLEET'));
+    expect(tagColor('Fleet')).toBe(tagColor('fleet'));
+    expect(tagColor('fleet')).toBe(tagColor('FLEET'));
   });
 
   it('keeps a stable color for a known name', () => {
-    expect(tagColors('catalog').background).toBe('#4C7A3F');
-    expect(tagColors('fleet').background).toBe('#0A437C');
-    expect(tagColors('team').background).toBe('#7662B1');
+    expect(tagColor('catalog')).toBe('#4C7A3F');
+    expect(tagColor('fleet')).toBe('#0A437C');
+    expect(tagColor('team')).toBe('#7662B1');
   });
 
   it('gives a different color to a different name', () => {
-    expect(tagColors('fleet').background).not.toBe(tagColors('catalog').background);
+    expect(tagColor('fleet')).not.toBe(tagColor('catalog'));
   });
 });

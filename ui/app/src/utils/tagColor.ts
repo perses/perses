@@ -12,8 +12,10 @@
 // limitations under the License.
 
 // djb2 of the lowercased name, so one tag keeps one color everywhere.
+const TAG_COLOR_FALLBACK = '#D32D20';
+
 const TAG_COLORS = [
-  '#D32D20',
+  TAG_COLOR_FALLBACK,
   '#1E72B8',
   '#B240A2',
   '#705DA0',
@@ -44,18 +46,9 @@ const TAG_COLORS = [
   '#3F2B5B',
 ];
 
-const LIGHT_TEXT = 'rgb(247, 248, 250)';
-const DARK_TEXT = 'rgb(32, 34, 38)';
-
-export interface TagColor {
-  background: string;
-  text: string;
-}
-
-export function tagColors(name: string): TagColor {
+export function tagColor(name: string): string {
   const hash = djb2(name.toLowerCase());
-  const background = TAG_COLORS[Math.abs(hash % TAG_COLORS.length)] ?? '#D32D20';
-  return { background, text: textOn(background) };
+  return TAG_COLORS[Math.abs(hash % TAG_COLORS.length)] ?? TAG_COLOR_FALLBACK;
 }
 
 function djb2(value: string): number {
@@ -64,13 +57,4 @@ function djb2(value: string): number {
     hash = (hash << 5) + hash + value.charCodeAt(i);
   }
   return hash;
-}
-
-function textOn(hex: string): string {
-  const value = Number.parseInt(hex.slice(1), 16);
-  const red = (value >> 16) & 255;
-  const green = (value >> 8) & 255;
-  const blue = value & 255;
-  const brightness = (red * 299 + green * 587 + blue * 114) / 1000;
-  return brightness > 180 ? DARK_TEXT : LIGHT_TEXT;
 }
