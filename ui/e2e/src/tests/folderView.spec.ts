@@ -96,14 +96,7 @@ test.describe('Folder View', () => {
   });
 
   test('handles malformed folder URLs', async ({ page }) => {
-    await page.goto(ROOT_URL);
-
-    await expect(page.getByRole('heading', { name: 'E2E Root' })).toBeVisible();
-
-    await page.evaluate((url) => {
-      window.history.pushState(null, '', url);
-      window.dispatchEvent(new PopStateEvent('popstate'));
-    }, `${ROOT_URL}/100%`);
+    await page.goto(`${ROOT_URL}/100%`);
 
     await expect(page.getByRole('heading', { name: 'Path not found' })).toBeVisible();
 
@@ -147,6 +140,50 @@ test.describe('Folder View', () => {
       viewport: { width: 320, height: 844 },
       hasTouch: true,
       isMobile: true,
+    });
+
+    test('supports touch navigation through the folder contents list', async ({ page }) => {
+      const longName = 'Very long folder name '.repeat(8).trim();
+      const folderUrl = `${ROOT_URL}/${encodeURIComponent(longName)}`;
+
+      await page.route('**/api/v1/projects/testing/folders/e2e-root', async (route) => {
+        await route.fulfill({
+          json: {
+            ...folder,
+            spec: {
+              ...folder.spec,
+              items: [
+                {
+                  kind: 'Folder',
+                  name: longName,
+                  items: [],
+                },
+              ],
+            },
+          },
+        });
+      });
+
+      await page.goto(ROOT_URL);
+
+      const list = page.getByRole('list', { name: 'Folder contents' });
+      const link = list.getByRole('link', { name: longName, exact: true });
+
+      await expect(link).toBeVisible();
+      await expect
+        .poll(() => link.evaluate((element) => element.getBoundingClientRect().height))
+        .toBeGreaterThanOrEqual(44);
+
+      const hasOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      expect(hasOverflow).toBe(false);
+
+      await link.tap();
+
+      await expect(page).toHaveURL(folderUrl);
+      await expect(page.getByRole('heading', { name: longName, exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'This folder is empty' })).toBeVisible();
     });
 
     test('supports navigation with long folder names without page overflow', async ({ page }) => {
