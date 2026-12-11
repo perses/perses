@@ -74,8 +74,9 @@ export const FolderViewException = (props: FolderViewExceptionProps): ReactEleme
     >
       <PageHeader
         title={title}
+        sx={{ '& h1': { width: '100%', textAlign: 'center' } }}
         breadcrumb={
-          <Breadcrumbs>
+          <Breadcrumbs id="breadcrumbs">
             <HomeLinkCrumb />
             <ProjectCrumb projectName={projectName} />
           </Breadcrumbs>
@@ -83,7 +84,9 @@ export const FolderViewException = (props: FolderViewExceptionProps): ReactEleme
       />
 
       <Stack minHeight="200px" alignItems="center" justifyContent="center" spacing={2}>
-        <Typography color="text.secondary">{message}</Typography>
+        <Typography color="text.secondary" textAlign="center">
+          {message}
+        </Typography>
 
         <Stack direction="row" spacing={2}>
           {!isNotFound && !isForbidden && (

@@ -66,10 +66,9 @@ export const resolveFolderItems = (items: FolderItem[], nestedPath: string): Res
 };
 
 /**
- * Extracts the encoded nested path and the last non-empty folder segment
- * without decoding URL-encoded characters.
+ * Extracts the encoded nested path and its last non-empty segment.
+ * Leaves URL-encoded characters intact.
  */
-
 export const parseFolderPath = (pathname: string): { nestedPath: string; encodedName?: string } => {
   const match = pathname.match(/\/projects\/[^/]+\/folders\/([^/]+)(?:\/(.*))?$/);
 

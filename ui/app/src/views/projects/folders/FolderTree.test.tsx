@@ -108,6 +108,16 @@ describe('FolderTree', () => {
     vi.restoreAllMocks();
   });
 
+  it('does not render empty lists for expanded leaf folders', () => {
+    renderTree({
+      expandedPaths: new Set([ROOT_URL + '/deep', ROOT_URL + '/deep/monitoring', ROOT_URL + '/empty']),
+    });
+
+    expect(screen.getAllByRole('list')).toHaveLength(3);
+    expect(screen.getByRole('link', { name: 'monitoring' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'empty' })).toBeInTheDocument();
+  });
+
   it('renders sibling folders in alphabetical order', () => {
     renderTree();
 
@@ -382,6 +392,8 @@ describe('FolderTree', () => {
     } as FolderResource;
 
     renderTree({ folder: customFolder });
+
+    expect(screen.getAllByRole('list')).toHaveLength(1);
 
     expect(screen.getAllByRole('link')).toHaveLength(1);
 

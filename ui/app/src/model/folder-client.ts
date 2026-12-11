@@ -49,6 +49,9 @@ export function useFolderList(options: FolderListOptions): UseQueryResult<Folder
   });
 }
 
+/**
+ * Returns a folder by its project and name.
+ */
 export function useFolder(
   project: string,
   name: string,

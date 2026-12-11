@@ -13,7 +13,7 @@
 
 import type { FolderItem } from '@perses-dev/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -238,21 +238,28 @@ describe('FolderContents', () => {
   });
 
   it('does not show a tooltip for a non-truncated name', async () => {
-    renderContents({ items: [makeFolder('Monitoring')] });
+    vi.useFakeTimers();
 
-    const link = screen.getByRole('link', { name: 'Monitoring' });
-    const label = screen.getByText('Monitoring');
+    try {
+      renderContents({ items: [makeFolder('Monitoring')] });
 
-    Object.defineProperties(label, {
-      scrollWidth: { configurable: true, value: 80 },
-      clientWidth: { configurable: true, value: 100 },
-    });
+      const link = screen.getByRole('link', { name: 'Monitoring' });
+      const label = screen.getByText('Monitoring');
 
-    await userEvent.hover(link);
+      Object.defineProperties(label, {
+        scrollWidth: { configurable: true, value: 80 },
+        clientWidth: { configurable: true, value: 100 },
+      });
 
-    // Wait beyond MUI's default tooltip enterDelay of 100ms.
-    await new Promise((resolve) => setTimeout(resolve, 200));
+      await userEvent.hover(link);
 
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(200);
+      });
+
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

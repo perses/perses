@@ -82,99 +82,101 @@ export const FolderTreeItems = ({
   toggleFolder,
   isMobile,
 }: FolderTreeItemsProps): ReactNode => {
+  const folders = items.filter((item) => item.kind === 'Folder');
+  if (folders.length === 0) {
+    return null;
+  }
+
   const seen = new Map<string, number>();
   return (
     <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-      {items
-        .filter((item) => item.kind === 'Folder')
-        .toSorted(compareFolderItems)
-        .map((item) => {
-          const path = [...parentPath, item.name];
-          const url = getFolderUrl(projectName, rootFolder, path);
+      {folders.toSorted(compareFolderItems).map((item) => {
+        const path = [...parentPath, item.name];
+        const url = getFolderUrl(projectName, rootFolder, path);
 
-          // append an occurrence counter to repeated names
-          const count = seen.get(item.name) ?? 0;
-          seen.set(item.name, count + 1);
-          const key = count === 0 ? url : `${url}#${count}`;
+        // append an occurrence counter to repeated names
+        const count = seen.get(item.name) ?? 0;
+        seen.set(item.name, count + 1);
+        const key = count === 0 ? url : `${url}#${count}`;
 
-          const included = cursor[0] === item;
-          const nextCursor = included ? cursor.slice(1) : [];
-          const isSelected = included && cursor.length === 1;
+        const included = cursor[0] === item;
+        const nextCursor = included ? cursor.slice(1) : [];
+        const isSelected = included && cursor.length === 1;
 
-          const isExpanded = isPathExpanded(url);
-          const hasChildren = item.items?.some((child) => child.kind === 'Folder') ?? false;
+        const isExpanded = isPathExpanded(url);
+        const hasChildren = item.items?.some((child) => child.kind === 'Folder') ?? false;
 
-          return (
-            <Box component="li" key={key}>
-              <Stack direction="row" alignItems="center" spacing={STACK_SPACING} sx={{ pl: depth * 2, minWidth: 0 }}>
-                {hasChildren ? (
-                  <IconButton
-                    size="small"
-                    onClick={() => {
-                      toggleFolder(url);
-                    }}
-                    aria-label={isExpanded ? `Collapse ${item.name}` : `Expand ${item.name}`}
-                    aria-expanded={isExpanded}
-                    sx={{
-                      width: CHEVRON_SIZE,
-                      height: CHEVRON_SIZE,
-                      flexShrink: 0,
-                    }}
-                  >
-                    {isExpanded ? <ChevronDownIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
-                  </IconButton>
-                ) : (
-                  <Box sx={{ width: CHEVRON_SIZE, flexShrink: 0 }} />
-                )}
-                <TruncatedNameTooltip title={item.name} placement={isMobile ? 'bottom-start' : 'right'}>
-                  <ListItemButton
-                    component={Link}
-                    ref={isSelected && !isMobile ? scrollSelectedIntoView : undefined}
-                    to={url}
-                    selected={isSelected}
-                    aria-current={isSelected ? 'page' : undefined}
-                    sx={{
-                      flex: 1,
-                      minWidth: 0,
-                      minHeight: ITEM_BUTTON_MIN_HEIGHT,
-                      px: 0.5,
-                      py: 0.5,
-                      gap: 1,
-                      borderRadius: 1,
-                      '&.Mui-focusVisible': {
-                        outline: (theme) => `2px solid ${theme.palette.primary.main}`,
-                        outlineOffset: '-2px',
-                      },
-                    }}
-                  >
-                    <FolderOutlineIcon fontSize="small" />
-                    <Typography
-                      data-folder-name
-                      noWrap
-                      sx={{ color: 'text.primary', minWidth: 0, flex: 1 }}
-                      variant="body2"
-                    >
-                      {item.name}
-                    </Typography>
-                  </ListItemButton>
-                </TruncatedNameTooltip>
-              </Stack>
-              {isExpanded && (
-                <FolderTreeItems
-                  items={item.items ?? []}
-                  cursor={nextCursor}
-                  depth={depth + 1}
-                  projectName={projectName}
-                  rootFolder={rootFolder}
-                  parentPath={path}
-                  isPathExpanded={isPathExpanded}
-                  toggleFolder={toggleFolder}
-                  isMobile={isMobile}
-                />
+        return (
+          <Box component="li" key={key}>
+            <Stack direction="row" alignItems="center" spacing={STACK_SPACING} sx={{ pl: depth * 2, minWidth: 0 }}>
+              {hasChildren ? (
+                <IconButton
+                  size="small"
+                  onClick={() => {
+                    toggleFolder(url);
+                  }}
+                  aria-label={isExpanded ? `Collapse ${item.name}` : `Expand ${item.name}`}
+                  aria-expanded={isExpanded}
+                  sx={{
+                    width: CHEVRON_SIZE,
+                    height: CHEVRON_SIZE,
+                    flexShrink: 0,
+                  }}
+                >
+                  {isExpanded ? <ChevronDownIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
+                </IconButton>
+              ) : (
+                <Box sx={{ width: CHEVRON_SIZE, flexShrink: 0 }} />
               )}
-            </Box>
-          );
-        })}
+              <TruncatedNameTooltip title={item.name} placement={isMobile ? 'bottom-start' : 'right'}>
+                <ListItemButton
+                  component={Link}
+                  ref={isSelected && !isMobile ? scrollSelectedIntoView : undefined}
+                  to={url}
+                  selected={isSelected}
+                  aria-current={isSelected ? 'page' : undefined}
+                  sx={{
+                    flex: 1,
+                    minWidth: 0,
+                    minHeight: ITEM_BUTTON_MIN_HEIGHT,
+                    px: 0.5,
+                    py: 0.5,
+                    gap: 1,
+                    borderRadius: 1,
+                    '&.Mui-focusVisible': {
+                      outline: (theme) => `2px solid ${theme.palette.primary.main}`,
+                      outlineOffset: '-2px',
+                    },
+                  }}
+                >
+                  <FolderOutlineIcon fontSize="small" />
+                  <Typography
+                    data-folder-name
+                    noWrap
+                    sx={{ color: 'text.primary', minWidth: 0, flex: 1 }}
+                    variant="body2"
+                  >
+                    {item.name}
+                  </Typography>
+                </ListItemButton>
+              </TruncatedNameTooltip>
+            </Stack>
+            {isExpanded && (
+              <FolderTreeItems
+                items={item.items ?? []}
+                cursor={nextCursor}
+                depth={depth + 1}
+                projectName={projectName}
+                rootFolder={rootFolder}
+                parentPath={path}
+                isPathExpanded={isPathExpanded}
+                toggleFolder={toggleFolder}
+                isMobile={isMobile}
+              />
+            )}
+          </Box>
+        );
+      })}
     </Box>
   );
 };
