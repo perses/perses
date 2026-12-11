@@ -130,7 +130,6 @@ export const FolderBrowser = ({
             flexShrink: 0,
             minWidth: 0,
             overflow: { xs: 'visible', md: 'auto' },
-            borderRight: { xs: 0, md: `1px solid ${theme.palette.divider}` },
             borderBottom: { xs: `1px solid ${theme.palette.divider}`, md: 0 },
             p: 2,
           }}

@@ -219,7 +219,7 @@ export const FolderTree = ({
     <Box component="ul" sx={{ width: '100%', minWidth: 0, listStyle: 'none', m: 0, p: 0 }}>
       <Box component="li">
         <Stack direction="row" alignItems="center" sx={STACK_SPACING}>
-          <Box sx={{ width: CHEVRON_SIZE, flexShrink: 0 }} />
+          <Box sx={{ ...CHEVRON_SIZE, flexShrink: 0 }} />
           <TruncatedNameTooltip title={rootName} placement={isMobile ? 'bottom-start' : 'right'}>
             <ListItemButton
               component={Link}
