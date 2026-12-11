@@ -21,6 +21,7 @@ import (
 	v1 "github.com/perses/perses/pkg/model/api/v1"
 	"github.com/perses/perses/pkg/model/api/v1/secret"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestValidatePath(t *testing.T) {
@@ -72,6 +73,8 @@ func TestValidatePath(t *testing.T) {
 func TestValidateSpec(t *testing.T) {
 	allowedDir := t.TempDir()
 	v := New([]string{allowedDir})
+	insideFile := filepath.Join(allowedDir, "secret-key")
+	require.NoError(t, os.WriteFile(insideFile, []byte("key"), 0o600))
 
 	testSuite := []struct {
 		title   string
@@ -100,6 +103,15 @@ func TestValidateSpec(t *testing.T) {
 			title:   "oauth clientSecretFile outside allowed dir",
 			spec:    &v1.SecretSpec{OAuth: &secret.OAuth{ClientSecretFile: "/etc/passwd"}},
 			wantErr: true,
+		},
+		{
+			title:   "sigv4 secretKeyFile outside allowed dir",
+			spec:    &v1.SecretSpec{SigV4: &secret.SigV4{SecretKeyFile: "/etc/passwd"}},
+			wantErr: true,
+		},
+		{
+			title: "sigv4 secretKeyFile inside allowed dir",
+			spec:  &v1.SecretSpec{SigV4: &secret.SigV4{SecretKeyFile: insideFile}},
 		},
 		{
 			title:   "tlsConfig caFile outside allowed dir",

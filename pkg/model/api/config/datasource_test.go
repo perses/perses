@@ -48,6 +48,42 @@ func TestHTTPProxyConfig_Verify_rejectsNegativeTimeouts(t *testing.T) {
 	}
 }
 
+func TestHTTPProxyConfig_Verify_sigV4(t *testing.T) {
+	testSuite := []struct {
+		title      string
+		cfg        HTTPProxyConfig
+		expected   SigV4ProxyConfig
+		errMessage string
+	}{
+		{
+			title:    "defaults",
+			cfg:      HTTPProxyConfig{},
+			expected: SigV4ProxyConfig{AllowDefaultCredentials: false, MaxBodyBytes: DefaultSigV4MaxBodyBytes},
+		},
+		{
+			title:    "max_body_bytes is kept",
+			cfg:      HTTPProxyConfig{SigV4: SigV4ProxyConfig{MaxBodyBytes: 1024}},
+			expected: SigV4ProxyConfig{MaxBodyBytes: 1024},
+		},
+		{
+			title:      "negative max_body_bytes",
+			cfg:        HTTPProxyConfig{SigV4: SigV4ProxyConfig{MaxBodyBytes: -1}},
+			errMessage: "datasource.proxy.http.sigv4.max_body_bytes cannot be negative",
+		},
+	}
+	for _, test := range testSuite {
+		t.Run(test.title, func(t *testing.T) {
+			err := test.cfg.Verify()
+			if test.errMessage != "" {
+				assert.EqualError(t, err, test.errMessage)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, test.expected, test.cfg.SigV4)
+		})
+	}
+}
+
 func TestHTTPProxyConfig_ValidateTimeout(t *testing.T) {
 	cfg := HTTPProxyConfig{DefaultTimeout: common.Duration(10 * time.Second), MaxTimeout: common.Duration(time.Minute)}
 	require.NoError(t, cfg.Verify())
@@ -226,6 +262,7 @@ datasource:
 		HTTP: HTTPProxyConfig{
 			AllowedSchemes:      []string{"https"},
 			MaxIdleConns:        DefaultHTTPProxyMaxIdleConns,
+			SigV4:               SigV4ProxyConfig{MaxBodyBytes: DefaultSigV4MaxBodyBytes},
 			MaxIdleConnsPerHost: DefaultHTTPProxyMaxIdleConnsPerHost,
 			DefaultTimeout:      DefaultHTTPProxyTimeout,
 			MaxTimeout:          common.Duration(time.Minute),

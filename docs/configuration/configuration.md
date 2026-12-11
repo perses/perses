@@ -177,7 +177,8 @@ cors: <CORS config> # Optional
 content_security_policy: <Content Security Policy config> # Optional
 
 # List of absolute directories from which Secrets and GlobalSecrets are allowed to read files
-# (basicAuth.passwordFile, authorization.credentialsFile, oauth.clientSecretFile, tlsConfig.caFile/certFile/keyFile).
+# (basicAuth.passwordFile, authorization.credentialsFile, oauth.clientSecretFile, sigv4.secretKeyFile,
+# tlsConfig.caFile/certFile/keyFile).
 # Symlinks are resolved, and the file must remain inside one of these directories.
 # When empty (default), any file reference in a Secret or GlobalSecret is rejected.
 # This prevents users allowed to create secrets from exfiltrating arbitrary files from the Perses server.
@@ -822,6 +823,14 @@ Perses server. If the name can only be resolved by the proxy, only the static ve
 A datasource cannot target the address of this proxy, neither directly (i.e. when the proxy is bypassed with `NO_PROXY`)
 nor through the proxy itself.
 
+The AWS credential calls made for the datasources signing their requests with SigV4 (a `sigv4` secret) are **not**
+verified by the guard: the STS `AssumeRole` calls, the EC2 and ECS instance metadata and the web identity token exchange
+use the HTTP client of the AWS SDK. The hosts of these calls come from the endpoint rules of the AWS SDK and from the
+environment of the Perses server (`AWS_ENDPOINT_URL_STS`, `AWS_ENDPOINT_URL`, `AWS_ROLE_ARN`...), not from the users of
+Perses: the region of the secret can only select an endpoint in the domain of an AWS partition (e.g. `amazonaws.com`),
+never an arbitrary host. Routing them through the guard would also break the VPC endpoints when the private networks are
+denied. The signed requests sent to the datasource still go through the guard, like any other request of the proxy.
+
 Example of a strict configuration, only allowing the datasources running in the `monitoring` namespace of a Kubernetes
 cluster:
 
@@ -960,6 +969,20 @@ default_timeout: <duration> | default = 30s # Optional
 # which can be abused to exhaust the resources of the Perses server.
 # It must be greater than or equal to default_timeout.
 max_timeout: <duration> | default = default_timeout # Optional
+
+# Settings of the datasources authenticated with a secret of kind sigv4 (AWS Signature Version 4).
+sigv4: # Optional
+  # When true, a sigv4 secret without accessKey signs the requests with the AWS identity of the Perses server
+  # (default AWS credential chain, including to assume the roleArn of the secret).
+  # Be careful: every user able to create a secret and a datasource can then act with this identity, and assume any role
+  # it is allowed to assume (unless the trust policy of the role requires an external ID they don't know).
+  # Only enable it if this identity has no more permissions than what these users are allowed to access.
+  # When false, such a datasource is refused with a 403.
+  allow_default_credentials: <boolean> | default = false # Optional
+
+  # The largest request body, in bytes, a sigv4 datasource accepts.
+  # The body is read in memory to be hashed, so a request over the limit is refused with a 413.
+  max_body_bytes: <int> | default = 4194304 # Optional
 ```
 
 #### GlobalDatasourceDiscovery config
