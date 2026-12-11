@@ -11,14 +11,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Box, Stack, Typography, IconButton, ListItemButton, useMediaQuery, useTheme } from '@mui/material';
+import { Box, Stack, Typography, IconButton, ListItemButton, useTheme } from '@mui/material';
 import type { FolderItem, FolderResource } from '@perses-dev/client';
+import { getResourceDisplayName } from '@perses-dev/components';
 import ChevronDownIcon from 'mdi-material-ui/ChevronDown';
 import ChevronRightIcon from 'mdi-material-ui/ChevronRight';
 import FolderOutlineIcon from 'mdi-material-ui/FolderOutline';
 import type { ReactElement, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
+import { useIsMobileSize } from '../../../utils/browser-size';
 import { getFolderUrl } from './folderPathUtil';
 import { compareFolderItems } from './folderSortUtil';
 import type { ResolvedPath } from './model';
@@ -188,11 +190,11 @@ export const FolderTree = ({
   toggleFolder,
 }: FolderTreeProps): ReactElement => {
   const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
+  const isMobile = useIsMobileSize();
   const cursor = targetPath ? [...(targetPath.path ?? [])] : [];
   const rootUrl = getFolderUrl(projectName, folder.metadata.name);
   const isRootSelected = cursor.length === 0;
-  const rootName = folder.spec.display?.name ?? folder.metadata.name;
+  const rootName = getResourceDisplayName(folder);
 
   return (
     <Box component="ul" sx={{ width: '100%', minWidth: 0, listStyle: 'none', m: 0, p: 0 }}>
@@ -222,7 +224,7 @@ export const FolderTree = ({
             >
               <FolderOutlineIcon fontSize="small" />
               <Typography data-folder-name noWrap sx={{ color: 'text.primary', minWidth: 0, flex: 1 }} variant="body2">
-                {folder.spec.display?.name ?? folder.metadata.name}
+                {rootName}
               </Typography>
             </ListItemButton>
           </TruncatedNameTooltip>

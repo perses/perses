@@ -38,7 +38,7 @@ const FolderView = (): ReactElement => {
     placeholderData: undefined,
   });
 
-  // The route guarantees both params this guard narrows their types
+  // The route guarantees both parameters. This guard narrows their types.
   if (!projectName || !rootFolder) {
     const destination = projectName ? `/projects/${encodeURIComponent(projectName)}` : '/projects';
     return <Navigate to={destination} replace />;

@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Box, Link, Paper, Stack, Typography, useTheme, useMediaQuery } from '@mui/material';
+import { Box, Link, Paper, Stack, Typography, useTheme } from '@mui/material';
 import type { FolderItem } from '@perses-dev/client';
 import { getTableCellLayout, Table } from '@perses-dev/components';
 import type { TableColumnConfig } from '@perses-dev/components';
@@ -23,6 +23,7 @@ import type { ReactElement } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 
 import { useSearchDashboards } from '../../../model/search-client';
+import { useIsMobileSize } from '../../../utils/browser-size';
 import { getDashboardUrl, getFolderUrl } from './folderPathUtil';
 import { compareFolderItems } from './folderSortUtil';
 import { TruncatedNameTooltip } from './TruncatedNameTooltip';
@@ -97,8 +98,7 @@ const createColumns = (
 export const FolderContents = ({ items, folderPath, rootFolder, projectName }: FolderContentProps): ReactElement => {
   const { data: dashboards } = useSearchDashboards(projectName);
   const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
-
+  const isMobile = useIsMobileSize();
   const headerHeight = getTableCellLayout(theme, 'standard', {
     isHeader: true,
   }).height;

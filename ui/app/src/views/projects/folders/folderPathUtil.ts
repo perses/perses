@@ -66,10 +66,8 @@ export const resolveFolderItems = (items: FolderItem[], nestedPath: string): Res
 };
 
 /**
- * Preserve encoded slashes (%2F) in folder names so they are not
- * mistaken for hierarchy separators.
- * Split the path before decoding
- * Example: Folder name SRE / Ops
+ * Extracts the encoded nested path and the last non-empty folder segment
+ * without decoding URL-encoded characters.
  */
 
 export const parseFolderPath = (pathname: string): { nestedPath: string; encodedName?: string } => {

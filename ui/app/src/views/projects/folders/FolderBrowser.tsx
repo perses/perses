@@ -12,14 +12,15 @@
 // limitations under the License.
 
 import { Box, Button, Collapse, Stack, useTheme } from '@mui/material';
-import { useMediaQuery } from '@mui/system';
 import type { FolderResource } from '@perses-dev/client';
+import { getResourceDisplayName } from '@perses-dev/components';
 import ChevronDownIcon from 'mdi-material-ui/ChevronDown';
 import ChevronRightIcon from 'mdi-material-ui/ChevronRight';
 import { useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 
 import PageHeader from '../../../components/page-header/PageHeader';
+import { useIsMobileSize } from '../../../utils/browser-size';
 import { FolderBreadcrumbs } from './FolderBreadcrumbs';
 import { FolderContents } from './FolderContents';
 import { getFolderUrl } from './folderPathUtil';
@@ -41,7 +42,7 @@ export const FolderBrowser = ({
   notFoundPath,
 }: FolderBrowserProps): ReactElement => {
   const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
+  const isMobile = useIsMobileSize();
 
   const [toggled, setToggle] = useState<ReadonlyMap<string, boolean>>(() => new Map());
 
@@ -67,7 +68,8 @@ export const FolderBrowser = ({
   const selectedFolder = resolvedPath?.path?.at(-1);
   const items = selectedFolder ? (selectedFolder.items ?? []) : (folder.spec.items ?? []);
 
-  const parentName = selectedFolder?.name ?? folder.spec.display?.name ?? folder.metadata.name;
+  const rootDisplayName = getResourceDisplayName(folder);
+  const parentName = selectedFolder?.name ?? rootDisplayName;
 
   const parentUrl = getFolderUrl(projectName, folder.metadata.name, pathSegments);
 
@@ -100,7 +102,7 @@ export const FolderBrowser = ({
           <FolderBreadcrumbs
             projectName={projectName}
             rootFolder={folder.metadata.name}
-            rootDisplayName={folder.spec.display?.name ?? folder.metadata.name}
+            rootDisplayName={rootDisplayName}
             path={resolvedPath?.path ?? []}
           />
         }
