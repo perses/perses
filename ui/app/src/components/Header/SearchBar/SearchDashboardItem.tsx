@@ -19,6 +19,7 @@ import type { ReactElement } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 
 import { ProjectRoute } from '../../../model/route';
+import { TagChip } from '../../TagChip';
 import { HighlightedMatch } from './HighlightedMatch';
 import type { HighlightedDashboardResource, SearchItemProps, TagsDisplayValue } from './model';
 import { SearchRow } from './SearchRow';
@@ -122,15 +123,17 @@ export const SearchDashboardItem = (props: SearchDashboardItemProps): ReactEleme
       <Stack direction="row" sx={STATIC_SX.right}>
         {hasAnyTags && (
           <Stack onClick={handleClose} direction="row" sx={STATIC_SX.tags} component={RouterLink} to={dashboardURL}>
-            {visibleTags.map((tag) => (
-              <Chip
-                label={tag}
-                size="small"
-                variant="outlined"
-                sx={normalizedMatchingTags.has(tag.toLowerCase()) ? MATCHED_TAGS_CHIP_SX : undefined}
-                key={`${kind}-${project}-${name}-${tag}`}
-              />
-            ))}
+            {visibleTags.map((tag) => {
+              const matched = normalizedMatchingTags.has(tag.toLowerCase());
+              return (
+                <TagChip
+                  label={tag}
+                  variant={matched ? 'outlined' : 'filled'}
+                  sx={matched ? MATCHED_TAGS_CHIP_SX : undefined}
+                  key={`${kind}-${project}-${name}-${tag}`}
+                />
+              );
+            })}
             {hiddenTagsCount > 0 && <Chip label={`+${hiddenTagsCount}`} size="small" variant="outlined" />}
           </Stack>
         )}
