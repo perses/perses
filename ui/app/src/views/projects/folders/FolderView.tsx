@@ -29,7 +29,6 @@ const FolderView = (): ReactElement => {
   const {
     data: folder,
     isPending,
-    isError,
     isFetching,
     error,
     refetch,
@@ -43,6 +42,11 @@ const FolderView = (): ReactElement => {
     return <Navigate to={destination} replace />;
   }
 
+  const isFatal = error?.status === 403 || error?.status === 404;
+  if (folder && !isFatal) {
+    return <FolderViewContent folder={folder} projectName={projectName} encodedNestedPath={encodedNestedPath} />;
+  }
+
   if (isPending) {
     return (
       <Stack width="100%" minHeight="60vh" alignItems="center" justifyContent="center">
@@ -51,19 +55,15 @@ const FolderView = (): ReactElement => {
     );
   }
 
-  if (isError || !folder) {
-    return (
-      <FolderViewException
-        error={error}
-        isFetching={isFetching}
-        projectName={projectName}
-        refetch={refetch}
-        rootFolder={rootFolder}
-      />
-    );
-  }
-
-  return <FolderViewContent folder={folder} projectName={projectName} encodedNestedPath={encodedNestedPath} />;
+  return (
+    <FolderViewException
+      error={error}
+      isFetching={isFetching}
+      projectName={projectName}
+      refetch={refetch}
+      rootFolder={rootFolder}
+    />
+  );
 };
 
 export default FolderView;

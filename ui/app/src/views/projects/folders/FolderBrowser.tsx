@@ -122,7 +122,10 @@ export const FolderBrowser = ({
           component="nav"
           aria-label="Folders"
           sx={{
-            maxHeight: { md: 'calc(100vh - 160px)' },
+            position: { md: 'sticky' },
+            top: { md: 0 },
+            alignSelf: { md: 'flex-start' },
+            maxHeight: { md: '100vh' },
             width: { xs: '100%', md: 280, lg: 320, xl: 380 },
             flexShrink: 0,
             minWidth: 0,
@@ -162,7 +165,15 @@ export const FolderBrowser = ({
             />
           </Collapse>
         </Box>
-        <Box sx={{ flex: 1, minWidth: 0, p: 2, width: '100%' }}>
+        <Box
+          sx={{
+            flex: 1,
+            minWidth: 0,
+            p: 2,
+            width: '100%',
+            borderLeft: { xs: 0, md: `1px solid ${theme.palette.divider}` },
+          }}
+        >
           {notFoundPath !== undefined ? (
             <PathNotFound path={notFoundPath} parentName={parentName} parentUrl={parentUrl} />
           ) : (

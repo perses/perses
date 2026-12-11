@@ -165,9 +165,16 @@ test.describe('ProjectView', () => {
     await projectPage.dashboardRow('TagFilter Folder').getByRole('link', { name: 'TagFilter Folder' }).click();
 
     await expect(page).toHaveURL('/projects/testing/folders/tagfilter-folder');
-
     await expect(page.getByRole('heading', { name: 'TagFilter Folder' })).toBeVisible();
 
-    await expect(page.getByRole('link', { name: 'TagFilter Jupiter' })).toBeVisible();
+    const dashboardLink = page
+      .getByRole('list', { name: 'Folder contents' })
+      .getByRole('link', { name: 'TagFilter Jupiter', exact: true });
+
+    await expect(dashboardLink).toBeVisible();
+    await dashboardLink.click();
+
+    await expect(page).toHaveURL('/projects/testing/dashboards/tagfilter-jupiter');
+    await expect(page.getByTestId('dashboard-toolbar')).toBeVisible();
   });
 });

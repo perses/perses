@@ -129,6 +129,35 @@ describe('FolderView', () => {
     setQueryResult();
   });
 
+  it('preserves cached folder data when a background refetch fails', () => {
+    setQueryResult({
+      data: rootFolder,
+      isError: true,
+      error: { status: 500, message: 'Server unavailable' },
+    });
+
+    renderFolderView();
+
+    expect(screen.getByText('Current folder: root')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Unable to load folder' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [403, 'Access denied'],
+    [404, 'Folder not found'],
+  ] as const)('does not render cached folder data after HTTP %i', (status, heading) => {
+    setQueryResult({
+      data: rootFolder,
+      isError: true,
+      error: { status },
+    });
+
+    renderFolderView();
+
+    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Folder browser' })).not.toBeInTheDocument();
+  });
+
   it('does not display stale folder data when switching roots', async () => {
     const { useFolder } = await vi.importActual<typeof FolderClient>('../../../model/folder-client');
 

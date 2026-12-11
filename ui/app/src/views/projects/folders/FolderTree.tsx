@@ -34,9 +34,28 @@ export interface FolderTreeProps {
   toggleFolder: (url: string) => void;
 }
 
-const CHEVRON_SIZE = { xs: 44, md: 30 };
-const STACK_SPACING = { xs: 0.5, md: 0 };
-const ITEM_BUTTON_MIN_HEIGHT = { xs: 44, md: 36 };
+const CHEVRON_SIZE = {
+  width: 30,
+  height: 30,
+  '@media (pointer: coarse)': {
+    width: 44,
+    height: 44,
+  },
+};
+
+const STACK_SPACING = {
+  gap: 0,
+  '@media (pointer: coarse)': {
+    gap: 0.5,
+  },
+};
+
+const ITEM_BUTTON_MIN_HEIGHT = {
+  minHeight: 36,
+  '@media (pointer: coarse)': {
+    minHeight: 44,
+  },
+};
 
 const scrollSelectedIntoView = (element: HTMLElement | null): void => {
   // Measure in the next frame, once the window scroll has settled.
@@ -108,7 +127,7 @@ export const FolderTreeItems = ({
 
         return (
           <Box component="li" key={key}>
-            <Stack direction="row" alignItems="center" spacing={STACK_SPACING} sx={{ pl: depth * 2, minWidth: 0 }}>
+            <Stack direction="row" alignItems="center" sx={{ ...STACK_SPACING, pl: depth * 2, minWidth: 0 }}>
               {hasChildren ? (
                 <IconButton
                   size="small"
@@ -118,15 +137,14 @@ export const FolderTreeItems = ({
                   aria-label={isExpanded ? `Collapse ${item.name}` : `Expand ${item.name}`}
                   aria-expanded={isExpanded}
                   sx={{
-                    width: CHEVRON_SIZE,
-                    height: CHEVRON_SIZE,
+                    ...CHEVRON_SIZE,
                     flexShrink: 0,
                   }}
                 >
                   {isExpanded ? <ChevronDownIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
                 </IconButton>
               ) : (
-                <Box sx={{ width: CHEVRON_SIZE, flexShrink: 0 }} />
+                <Box sx={{ ...CHEVRON_SIZE, flexShrink: 0 }} />
               )}
               <TruncatedNameTooltip title={item.name} placement={isMobile ? 'bottom-start' : 'right'}>
                 <ListItemButton
@@ -138,7 +156,7 @@ export const FolderTreeItems = ({
                   sx={{
                     flex: 1,
                     minWidth: 0,
-                    minHeight: ITEM_BUTTON_MIN_HEIGHT,
+                    ...ITEM_BUTTON_MIN_HEIGHT,
                     px: 0.5,
                     py: 0.5,
                     gap: 1,
@@ -200,7 +218,7 @@ export const FolderTree = ({
   return (
     <Box component="ul" sx={{ width: '100%', minWidth: 0, listStyle: 'none', m: 0, p: 0 }}>
       <Box component="li">
-        <Stack direction="row" alignItems="center" spacing={STACK_SPACING}>
+        <Stack direction="row" alignItems="center" sx={STACK_SPACING}>
           <Box sx={{ width: CHEVRON_SIZE, flexShrink: 0 }} />
           <TruncatedNameTooltip title={rootName} placement={isMobile ? 'bottom-start' : 'right'}>
             <ListItemButton
@@ -212,7 +230,7 @@ export const FolderTree = ({
               sx={{
                 flex: 1,
                 minWidth: 0,
-                minHeight: ITEM_BUTTON_MIN_HEIGHT,
+                ...ITEM_BUTTON_MIN_HEIGHT,
                 px: 0.5,
                 py: 0.5,
                 gap: 1,

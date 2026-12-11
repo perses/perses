@@ -59,6 +59,42 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe('Folder View', () => {
+  test('keeps the folder tree visible when scrolling a long folder', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 600 });
+
+    await page.route('**/api/v1/projects/testing/folders/e2e-root', async (route) => {
+      await route.fulfill({
+        json: {
+          ...folder,
+          spec: {
+            ...folder.spec,
+            items: Array.from({ length: 40 }, (_, index) => ({
+              kind: 'Folder',
+              name: `Team ${index + 1}`,
+              items: [],
+            })),
+          },
+        },
+      });
+    });
+
+    await page.goto(ROOT_URL);
+
+    const tree = page.getByRole('navigation', { name: 'Folders' });
+    const list = page.getByRole('list', { name: 'Folder contents' });
+
+    await expect(list.getByRole('listitem')).toHaveCount(40);
+
+    await page.evaluate(() => window.scrollTo(0, 600));
+
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await expect
+      .poll(() => tree.evaluate((element) => Math.abs(element.getBoundingClientRect().top)))
+      .toBeLessThanOrEqual(1);
+
+    await expect(tree.getByRole('link', { name: 'E2E Root', exact: true })).toBeInViewport();
+  });
+
   test('handles malformed folder URLs', async ({ page }) => {
     await page.goto(ROOT_URL);
 
