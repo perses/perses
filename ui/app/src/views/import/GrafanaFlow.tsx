@@ -36,8 +36,14 @@ import { useProjectList } from '../../model/project-client';
 
 type Input = {
   name: string;
-  value?: string;
+  // Not always a string, e.g. `value: 9100` in YAML.
+  value?: unknown;
 };
+
+function isSameInput(a: Record<string, string>, b: Record<string, string>): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}
 
 // GrafanaLightDashboard is a Grafana dashboard that may have some variables that need to be replaced by the user.
 interface GrafanaLightDashboard {
@@ -52,18 +58,37 @@ interface GrafanaFlowProps {
   dashboard: GrafanaLightDashboard;
   // Project selected by default to import the migrated dashboard into, if the user has access to it.
   defaultProject?: string;
+  // Disable the migration and the import, e.g. while the dashboard definition is being edited.
+  disabled?: boolean;
 }
 
-function GrafanaFlow({ dashboard, defaultProject }: GrafanaFlowProps): ReactElement {
+function GrafanaFlow({ dashboard, defaultProject, disabled = false }: GrafanaFlowProps): ReactElement {
   const migrateMutation = useMigrate();
   const navigate = useNavigate();
   const isReadonly = useIsReadonly();
   const { exceptionSnackbar } = useSnackbar();
   const [projectName, setProjectName] = useState<string | null>(defaultProject ?? null);
-  const [grafanaInput, setGrafanaInput] = useState<Record<string, string>>(() =>
-    Object.fromEntries(dashboard.__inputs?.map((input) => [input.name, input.value ?? '']) ?? []),
-  );
+  // Values typed by the user, by input name. The other inputs keep the value of the dashboard.
+  const [inputValues, setInputValues] = useState<Record<string, string>>({});
   const [useDefaultDatasource, setUseDefaultDatasource] = useState(false);
+  // Derived from the current dashboard, as it can change while this component stays mounted (e.g. edited definition).
+  // The values are converted to strings, the only type accepted by the API.
+  const currentInput = useMemo<Record<string, string>>(
+    () =>
+      Object.fromEntries(
+        dashboard.__inputs?.map(({ name, value }) => [name, inputValues[name] ?? String(value ?? '')]) ?? [],
+      ),
+    [dashboard, inputValues],
+  );
+  // The migration output is only relevant while it is the one of the current dashboard, inputs and option.
+  // The inputs and the option are compared by content. The dashboard is compared by identity, as it can be large:
+  // it's a new object each time the definition is parsed again, which at worst hides an output still up to date.
+  const migrated = migrateMutation.variables;
+  const isMigrationUpToDate =
+    migrated !== undefined &&
+    migrated.grafanaDashboard === dashboard &&
+    migrated.useDefaultDatasource === useDefaultDatasource &&
+    isSameInput(migrated.input ?? {}, currentInput);
   const { data, isPending, error } = useProjectList();
   const projectNames = useMemo(() => (data ?? []).map((project) => project.metadata.name), [data]);
   // A project that isn't one of the user's projects, like an unknown default project, is ignored.
@@ -73,12 +98,12 @@ function GrafanaFlow({ dashboard, defaultProject }: GrafanaFlowProps): ReactElem
   });
 
   const setInput = (key: string, value: string): void => {
-    setGrafanaInput((currentInput) => ({ ...currentInput, [key]: value }));
+    setInputValues((currentValues) => ({ ...currentValues, [key]: value }));
   };
 
   const importOnClick = (): void => {
     const migratedDashboard = migrateMutation.data;
-    if (migratedDashboard === undefined || selectedProject === null) {
+    if (!isMigrationUpToDate || migratedDashboard === undefined || selectedProject === null) {
       return;
     }
     const dashboardToCreate = structuredClone(migratedDashboard);
@@ -99,9 +124,10 @@ function GrafanaFlow({ dashboard, defaultProject }: GrafanaFlowProps): ReactElem
         dashboard?.__inputs?.map((input, index) => {
           return (
             <TextField
-              key={`input-${index}`}
+              // Remounted when the dashboard gives another default value, as the field is uncontrolled.
+              key={`input-${index}-${input.name}-${String(input.value ?? '')}`}
               label={input.name}
-              defaultValue={input.value ?? ''}
+              defaultValue={currentInput[input.name] ?? ''}
               variant="outlined"
               onBlur={(e) => setInput(input.name, e.target.value)}
             />
@@ -130,26 +156,22 @@ function GrafanaFlow({ dashboard, defaultProject }: GrafanaFlowProps): ReactElem
         <Button
           fullWidth
           variant="contained"
-          disabled={migrateMutation.isPending}
+          disabled={disabled || migrateMutation.isPending}
           startIcon={<AutoFix />}
-          onClick={() => {
-            migrateMutation.mutate({
-              input: grafanaInput,
-              grafanaDashboard: dashboard ?? {},
-              useDefaultDatasource: useDefaultDatasource,
-            });
-          }}
+          onClick={() =>
+            migrateMutation.mutate({ input: currentInput, grafanaDashboard: dashboard, useDefaultDatasource })
+          }
         >
           Migrate
         </Button>
       </Stack>
       {migrateMutation.isPending && <CircularProgress sx={{ alignSelf: 'center' }} />}
-      {migrateMutation.isError && (
+      {isMigrationUpToDate && migrateMutation.isError && (
         <Alert variant="outlined" severity="error">
           {migrateMutation.error.message}
         </Alert>
       )}
-      {!isPending && data !== undefined && data !== null && migrateMutation.isSuccess && (
+      {!isPending && data !== undefined && data !== null && isMigrationUpToDate && migrateMutation.isSuccess && (
         <Stack direction="column">
           <Typography variant="h2" sx={{ paddingTop: 2, paddingBottom: 1 }}>
             2. Migration output
@@ -171,7 +193,7 @@ function GrafanaFlow({ dashboard, defaultProject }: GrafanaFlowProps): ReactElem
             <Button
               fullWidth
               variant="contained"
-              disabled={dashboardMutation.isPending || selectedProject === null || isReadonly}
+              disabled={disabled || dashboardMutation.isPending || selectedProject === null || isReadonly}
               startIcon={<Import />}
               onClick={importOnClick}
               sx={{ alignSelf: 'stretch' }}
