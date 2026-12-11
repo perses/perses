@@ -96,12 +96,15 @@ test.describe('Folder View', () => {
   });
 
   test('handles malformed folder URLs', async ({ page }) => {
-    await page.goto(`${ROOT_URL}/100%`);
-
+    await page.addInitScript((rootUrl) => {
+      if (window.location.pathname === rootUrl) {
+        window.history.replaceState(window.history.state, '', `${rootUrl}/100%`);
+      }
+    }, ROOT_URL);
+    await page.goto(ROOT_URL);
+    await expect(page).toHaveURL(`${ROOT_URL}/100%`);
     await expect(page.getByRole('heading', { name: 'Path not found' })).toBeVisible();
-
     await expect(page.getByRole('heading', { name: 'E2E Root' })).toBeVisible();
-
     await expect(page.getByRole('navigation', { name: 'Folders' })).toBeVisible();
   });
 
@@ -140,6 +143,20 @@ test.describe('Folder View', () => {
       viewport: { width: 320, height: 844 },
       hasTouch: true,
       isMobile: true,
+    });
+
+    test('supports opening a dashboard from the folder contents list on mobile', async ({ page }) => {
+      await page.goto(ROOT_URL);
+      const dashboardLink = page
+        .getByRole('list', { name: 'Folder contents' })
+        .getByRole('link', { name: 'TagFilter Jupiter', exact: true });
+      await expect(dashboardLink).toBeVisible();
+      await expect
+        .poll(() => dashboardLink.evaluate((element) => element.getBoundingClientRect().height))
+        .toBeGreaterThanOrEqual(44);
+      await dashboardLink.tap();
+      await expect(page).toHaveURL('/projects/testing/dashboards/tagfilter-jupiter');
+      await expect(page.getByTestId('dashboard-toolbar')).toBeVisible();
     });
 
     test('supports touch navigation through the folder contents list', async ({ page }) => {
