@@ -96,7 +96,7 @@ const createColumns = (
 };
 
 export const FolderContents = ({ items, folderPath, rootFolder, projectName }: FolderContentProps): ReactElement => {
-  const { data: dashboards } = useSearchDashboards(projectName);
+  const { data: dashboards, isSuccess } = useSearchDashboards(projectName);
   const theme = useTheme();
   const isMobile = useIsMobileSize();
   const headerHeight = getTableCellLayout(theme, 'standard', {
@@ -114,9 +114,13 @@ export const FolderContents = ({ items, folderPath, rootFolder, projectName }: F
     [dashboards],
   );
 
+  const visibleItems = useMemo(() => {
+    return isSuccess ? items.filter((item) => item.kind === 'Folder' || dashboardNames.has(item.name)) : items;
+  }, [items, isSuccess, dashboardNames]);
+
   const sortedItems = useMemo(
-    () => items.toSorted((a, b) => compareFolderItems(a, b, dashboardNames)),
-    [items, dashboardNames],
+    () => visibleItems.toSorted((a, b) => compareFolderItems(a, b, dashboardNames)),
+    [visibleItems, dashboardNames],
   );
 
   const columns = useMemo(
@@ -135,7 +139,7 @@ export const FolderContents = ({ items, folderPath, rootFolder, projectName }: F
         bgcolor: 'background.paper',
       }}
     >
-      {items.length === 0 ? (
+      {visibleItems.length === 0 ? (
         <Stack alignItems="center" justifyContent="center" spacing={1} py={8}>
           <FolderOpenIcon sx={{ fontSize: 48, color: 'text.disabled' }} />
           <Typography variant="subtitle1" component="h2" fontWeight={600}>

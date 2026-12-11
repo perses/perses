@@ -12,7 +12,7 @@
 // limitations under the License.
 import type { FolderItem } from '@perses-dev/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -56,6 +56,7 @@ interface RenderOptions {
     metadata: { name: string; project: string };
     displayName: string;
   }>;
+  dashboardResponseStatus?: number;
 }
 
 function LocationIndicator(): ReactElement {
@@ -64,13 +65,24 @@ function LocationIndicator(): ReactElement {
   return <span>Current route: {pathname}</span>;
 }
 
+const DEFAULT_DASHBOARD_NAMES = [
+  {
+    metadata: {
+      name: 'Cluster Overview',
+      project: 'myproject',
+    },
+    displayName: 'Cluster Overview',
+  },
+];
+
 function renderContents({
   items = defaultItems,
   projectName = 'myproject',
   rootFolder = 'root',
   folderPath = [],
-  dashboardNames = [],
-}: RenderOptions = {}): ReturnType<typeof render> {
+  dashboardNames = DEFAULT_DASHBOARD_NAMES,
+  dashboardResponseStatus = 200,
+}: RenderOptions = {}): ReturnType<typeof render> & { queryClient: QueryClient } {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
@@ -84,7 +96,7 @@ function renderContents({
     vi.fn(() =>
       Promise.resolve(
         new Response(JSON.stringify(dashboardNames), {
-          status: 200,
+          status: dashboardResponseStatus,
           headers: {
             'Content-Type': 'application/json',
           },
@@ -92,25 +104,29 @@ function renderContents({
       ),
     ),
   );
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <VirtuosoMockContext.Provider value={VIRTUOSO_DIMENSIONS}>
-        <MemoryRouter initialEntries={[ROOT_URL]}>
-          <FolderContents items={items} projectName={projectName} rootFolder={rootFolder} folderPath={folderPath} />
-          <LocationIndicator />
-        </MemoryRouter>
-      </VirtuosoMockContext.Provider>
-    </QueryClientProvider>,
-  );
+  return {
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <VirtuosoMockContext.Provider value={VIRTUOSO_DIMENSIONS}>
+          <MemoryRouter initialEntries={[ROOT_URL]}>
+            <FolderContents items={items} projectName={projectName} rootFolder={rootFolder} folderPath={folderPath} />
+            <LocationIndicator />
+          </MemoryRouter>
+        </VirtuosoMockContext.Provider>
+      </QueryClientProvider>,
+    ),
+    queryClient,
+  };
 }
 
 describe('FolderContents integration', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
-  it('uses dashboard display names with a fallback to resource names', async () => {
+
+  it('uses dashboard display names and hides nonexistent dashboards', async () => {
     renderContents({
-      items: [makeDashboard('cpu-overview'), makeDashboard('memory-overview')],
+      items: [makeDashboard('cpu-overview'), makeDashboard('memory-overview'), makeFolder('Monitoring')],
       dashboardNames: [
         {
           metadata: { name: 'cpu-overview', project: 'myproject' },
@@ -119,17 +135,26 @@ describe('FolderContents integration', () => {
       ],
     });
 
-    expect(await screen.findByRole('link', { name: 'CPU Overview' })).toHaveAttribute(
-      'href',
-      '/projects/myproject/dashboards/cpu-overview',
-    );
+    expect(await screen.findByRole('link', { name: 'CPU Overview' })).toBeInTheDocument();
 
-    expect(screen.getByRole('link', { name: 'memory-overview' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'memory-overview' })).not.toBeInTheDocument();
+
+    expect(screen.getByRole('link', { name: 'Monitoring' })).toBeInTheDocument();
   });
 
   it('sorts folders before dashboards and alphabetically within each kind', async () => {
     renderContents({
       items: [makeDashboard('Zebra'), makeFolder('Networking'), makeDashboard('Analytics'), makeFolder('Databases')],
+      dashboardNames: [
+        {
+          metadata: { name: 'Zebra', project: 'myproject' },
+          displayName: 'Zebra',
+        },
+        {
+          metadata: { name: 'Analytics', project: 'myproject' },
+          displayName: 'Analytics',
+        },
+      ],
     });
 
     await screen.findByRole('link', { name: 'Databases' });
@@ -138,6 +163,7 @@ describe('FolderContents integration', () => {
 
     expect(links.map((link) => link.textContent)).toEqual(['Databases', 'Networking', 'Analytics', 'Zebra']);
   });
+
   it('renders duplicate sibling folders without dropping rows', async () => {
     renderContents({
       items: [makeFolder('Monitoring'), makeFolder('Monitoring')],
@@ -227,14 +253,20 @@ describe('FolderContents integration', () => {
   it('encodes special characters in resource names', async () => {
     renderContents({
       items: [makeFolder('100% CPU'), makeDashboard('CPU / RAM')],
+      dashboardNames: [
+        {
+          metadata: { name: 'CPU / RAM', project: 'myproject' },
+          displayName: 'CPU and RAM',
+        },
+      ],
     });
 
-    expect(await screen.findByRole('link', { name: '100% CPU' })).toHaveAttribute('href', `${ROOT_URL}/100%25%20CPU`);
-
-    expect(screen.getByRole('link', { name: 'CPU / RAM' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'CPU and RAM' })).toHaveAttribute(
       'href',
       '/projects/myproject/dashboards/CPU%20%2F%20RAM',
     );
+
+    expect(screen.getByRole('link', { name: '100% CPU' })).toHaveAttribute('href', `${ROOT_URL}/100%25%20CPU`);
   });
 
   it('renders the empty state without the table', () => {
@@ -272,5 +304,40 @@ describe('FolderContents integration', () => {
     await userEvent.hover(link);
 
     expect(await screen.findByRole('tooltip')).toHaveTextContent(name);
+  });
+
+  it('shows the empty state when all dashboard references are missing', async () => {
+    renderContents({
+      items: [makeDashboard('missing-dashboard')],
+      dashboardNames: [],
+    });
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'This folder is empty',
+        level: 2,
+      }),
+    ).toBeInTheDocument();
+
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('preserves dashboard references when the dashboard query fails', async () => {
+    const { queryClient } = renderContents({
+      items: [makeDashboard('cpu-overview')],
+      dashboardNames: [],
+      dashboardResponseStatus: 500,
+    });
+
+    await waitFor(() => {
+      expect(
+        queryClient
+          .getQueryCache()
+          .getAll()
+          .some((query) => query.state.status === 'error'),
+      ).toBe(true);
+    });
+
+    expect(screen.getByRole('link', { name: 'cpu-overview' })).toBeInTheDocument();
   });
 });
