@@ -45,9 +45,12 @@ const (
 	autoGridDefaultHeight  = 9
 	// autoGridMaxHeight is the maximum height, in lines of the grid, of the panels of an AutoGridLayout. It prevents
 	// a custom row height that is out of range from overflowing the positions of the panels.
-	autoGridMaxHeight  = 1000
-	mixedDatasourceUID = "-- Mixed --"
+	autoGridMaxHeight = 1000
 )
+
+// MixedDatasourceUID is the UID of the datasource of a panel of the classic JSON model whose queries use different
+// datasources.
+const MixedDatasourceUID = "-- Mixed --"
 
 var (
 	variableTypes = map[variableKind]string{
@@ -457,7 +460,7 @@ func panelDatasource(datasources []datasourceRef) *datasourceRef {
 	}
 	for _, ds := range datasources[1:] {
 		if ds != datasources[0] {
-			return &datasourceRef{Type: "datasource", UID: mixedDatasourceUID}
+			return &datasourceRef{Type: "datasource", UID: MixedDatasourceUID}
 		}
 	}
 	return &datasources[0]

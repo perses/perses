@@ -1,0 +1,59 @@
+{
+  "uid": "panel-datasource-test",
+  "title": "Panel Datasource Test Dashboard",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Datasource of the panel",
+      "datasource": {
+        "type": "exotic-tsdb",
+        "uid": "$datasource"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "h": 4,
+        "w": 12
+      },
+      "targets": [
+        {
+          "expr": "up",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Mixed datasources",
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Mixed --"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "h": 4,
+        "w": 12
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "exotic-tsdb",
+            "uid": "$datasource"
+          },
+          "expr": "rate(requests_total[5m])",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(errors_total[5m])",
+          "refId": "B"
+        }
+      ]
+    }
+  ],
+  "templating": {
+    "list": []
+  }
+}

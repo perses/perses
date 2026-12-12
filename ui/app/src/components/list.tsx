@@ -11,7 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Box, Chip, Tooltip } from '@mui/material';
+import { Box, Tooltip } from '@mui/material';
 import type { GridColDef, GridFilterItem, GridFilterOperator } from '@mui/x-data-grid';
 import { GridFilterInputValue } from '@mui/x-data-grid';
 import type { GridInitialStateCommunity } from '@mui/x-data-grid/models/gridStateCommunity';
@@ -19,6 +19,7 @@ import type { DispatchWithPromise } from '@perses-dev/components';
 
 import { formatAbsoluteTime, formatRelativeTime } from '../utils/dashboardTableUtils';
 import type { DataGridStorageKey } from './datagrid';
+import { TagChip } from './TagChip';
 
 export const PROJECT_COL_DEF: GridColDef = {
   field: 'project',
@@ -180,7 +181,7 @@ export const TAGS_COL_DEF: GridColDef = {
   renderCell: (params) => (
     <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', alignItems: 'center', height: '100%' }}>
       {(params.value ?? []).map((tag: string) => (
-        <Chip key={tag} label={tag} size="small" />
+        <TagChip key={tag} label={tag} />
       ))}
     </Box>
   ),

@@ -20,6 +20,15 @@ plugin. Therefore, the migration is in best-effort basis. However we are working
 - A Grafana variable is hidden in Perses only when it is hidden in Grafana (`hide: 2`). The variables Grafana shows
   without their label (`hide: 1`) or in the controls menu of the dashboard (`hide: 3`) are visible, with their label.
 
+- Like in Grafana, a query without datasource uses the datasource of its panel, unless the panel mixes datasources.
+  When the panel references a datasource by a concrete UID, e.g. `{"type": "prometheus", "uid": "P1809F7CD0C75ACF3"}`,
+  the migrated query therefore references a Perses datasource named after this UID, which usually doesn't exist. To
+  use the default datasource of Perses instead, check the `Use default datasource in Perses` checkbox when
+  [using the UI](#using-the-ui), or use the `--use-default-datasource` flag when [using the CLI](#using-the-cli).
+  The datasources must be referenced by their UID, as Grafana does since its version 8.3: the datasources given by
+  their name, as in older dashboards, are not supported. Importing such a dashboard in a recent version of Grafana and
+  exporting it again updates its datasources.
+
 - A Grafana annotation is migrated only when one of the plugins provides a migration script for it. The other
   annotations are not kept, and neither is the built-in annotation of Grafana ("Annotations & Alerts"), which queries
   the annotations stored by Grafana itself. The panel filter of an annotation (`filter`) is not migrated: a migrated

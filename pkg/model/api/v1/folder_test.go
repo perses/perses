@@ -128,6 +128,125 @@ func TestUnmarshalFolderError(t *testing.T) {
 `,
 			err: fmt.Errorf("when kind is equal to \"Dashboard\", then items must be empty"),
 		},
+		{
+			title: "sibling sub-folders with the same name at the root level",
+			jason: `
+{
+  "kind": "Folder",
+  "metadata": {
+    "name": "test",
+    "project": "perses"
+  },
+  "spec": {
+    "items": [
+      {
+        "kind": "Folder",
+        "name": "mySubFolder"
+      },
+      {
+        "kind": "Dashboard",
+        "name": "myDashboard"
+      },
+      {
+        "kind": "Folder",
+        "name": "mySubFolder"
+      }
+    ]
+  }
+}
+`,
+			err: fmt.Errorf("sub-folder \"mySubFolder\" is defined multiple times at the root of the folder \"test\""),
+		},
+		{
+			title: "sibling sub-folders with the same name in a nested sub-folder",
+			jason: `
+{
+  "kind": "Folder",
+  "metadata": {
+    "name": "test",
+    "project": "perses"
+  },
+  "spec": {
+    "items": [
+      {
+        "kind": "Folder",
+        "name": "parent",
+        "items": [
+          {
+            "kind": "Folder",
+            "name": "child",
+            "items": [
+              {
+                "kind": "Dashboard",
+                "name": "dash1"
+              }
+            ]
+          },
+          {
+            "kind": "Folder",
+            "name": "child",
+            "items": [
+              {
+                "kind": "Dashboard",
+                "name": "dash2"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+`,
+			err: fmt.Errorf("sub-folder \"child\" is defined multiple times under \"parent\" in the folder \"test\""),
+		},
+		{
+			title: "sibling sub-folders with the same name under parents sharing a name",
+			jason: `
+{
+  "kind": "Folder",
+  "metadata": {
+    "name": "test",
+    "project": "perses"
+  },
+  "spec": {
+    "items": [
+      {
+        "kind": "Folder",
+        "name": "a",
+        "items": [
+          {
+            "kind": "Folder",
+            "name": "x"
+          }
+        ]
+      },
+      {
+        "kind": "Folder",
+        "name": "b",
+        "items": [
+          {
+            "kind": "Folder",
+            "name": "x",
+            "items": [
+              {
+                "kind": "Folder",
+                "name": "dup"
+              },
+              {
+                "kind": "Folder",
+                "name": "dup"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+`,
+			err: fmt.Errorf("sub-folder \"dup\" is defined multiple times under \"b/x\" in the folder \"test\""),
+		},
 	}
 	for _, test := range testSuite {
 		t.Run(test.title, func(t *testing.T) {
@@ -264,6 +383,118 @@ func TestUnmarshalFolderSuccess(t *testing.T) {
 								{Kind: KindDashboard, Name: "dash1"},
 							},
 						},
+					},
+				},
+			},
+		},
+		{
+			title: "sub-folders with the same name under different parents are allowed",
+			jason: `
+{
+  "kind": "Folder",
+  "metadata": {
+    "name": "test",
+    "project": "perses"
+  },
+  "spec": {
+    "items": [
+      {
+        "kind": "Folder",
+        "name": "common"
+      },
+      {
+        "kind": "Folder",
+        "name": "a",
+        "items": [
+          {
+            "kind": "Folder",
+            "name": "common"
+          },
+          {
+            "kind": "Dashboard",
+            "name": "dash1"
+          }
+        ]
+      },
+      {
+        "kind": "Folder",
+        "name": "b",
+        "items": [
+          {
+            "kind": "Folder",
+            "name": "common"
+          }
+        ]
+      }
+    ]
+  }
+}
+`,
+			expected: Folder{
+				Kind:     KindFolder,
+				Metadata: ProjectMetadata{Metadata: Metadata{Name: "test"}, ProjectMetadataWrapper: ProjectMetadataWrapper{Project: "perses"}},
+				Spec: FolderSpec{
+					Items: []FolderItem{
+						{Kind: KindFolder, Name: "common"},
+						{
+							Kind: KindFolder,
+							Name: "a",
+							Items: []FolderItem{
+								{Kind: KindFolder, Name: "common"},
+								{Kind: KindDashboard, Name: "dash1"},
+							},
+						},
+						{
+							Kind: KindFolder,
+							Name: "b",
+							Items: []FolderItem{
+								{Kind: KindFolder, Name: "common"},
+							},
+						},
+					},
+				},
+			},
+		},
+		{
+			title: "sub-folder and dashboard with the same name at the same level are allowed, in any order",
+			jason: `
+{
+  "kind": "Folder",
+  "metadata": {
+    "name": "test",
+    "project": "perses"
+  },
+  "spec": {
+    "items": [
+      {
+        "kind": "Folder",
+        "name": "overview"
+      },
+      {
+        "kind": "Dashboard",
+        "name": "overview"
+      },
+      {
+        "kind": "Dashboard",
+        "name": "nodes"
+      },
+      {
+        "kind": "Folder",
+        "name": "nodes"
+      }
+    ]
+  }
+}
+`,
+			expected: Folder{
+				Kind:     KindFolder,
+				Metadata: ProjectMetadata{Metadata: Metadata{Name: "test"}, ProjectMetadataWrapper: ProjectMetadataWrapper{Project: "perses"}},
+				Spec: FolderSpec{
+					Items: []FolderItem{
+						{Kind: KindFolder, Name: "overview"},
+						{Kind: KindDashboard, Name: "overview"},
+						{Kind: KindDashboard, Name: "nodes"},
+						{Kind: KindFolder, Name: "nodes"},
 					},
 				},
 			},

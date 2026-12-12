@@ -136,6 +136,76 @@ In the PR description:
   required, as the comparison with the base would no longer be possible. New benchmarks have no base value: mention
   them.
 
+### Datasource proxy changes
+
+The queries to a datasource defined with a proxy go through the datasource proxy. For each request, the proxy checks the
+permissions of the user, retrieves the datasource, checks its destination against the network policy, retrieves and
+decrypts its secret, checks the request against the allowed endpoints, then forwards it to the datasource and sends the
+response back. The transport of a saved datasource is cached and reused, while an unsaved datasource gets a new
+transport for each request. A PR that can affect its performance **MUST** include a benchmark comparison proving it does not decrease the
+performance. It concerns changes to:
+
+- `internal/api/impl/proxy/`, except the SQL proxy (`internal/api/impl/proxy/sql/`),
+- the network policy of the proxy: `internal/api/netguard/`,
+- the proxy settings of the configuration: `pkg/model/api/config/datasource.go`.
+
+The benchmarks are in [proxy_bench_test.go](internal/api/impl/proxy/proxy_bench_test.go). They send the requests
+through the routes of the proxy to a fake datasource, for saved project, global and dashboard datasources and for
+unsaved datasources. Compare the base of your branch with your branch using
+[benchstat](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat), on the same idle machine. The runs of both versions are
+interleaved to limit the noise, and repeated 6 times, the minimum for benchstat to compute a confidence interval.
+Replace `origin/main` with the branch of perses/perses targeted by your PR (in a shallow clone, run
+`git fetch --unshallow` first):
+
+```bash
+BENCH_DIR=$(mktemp -d)
+git worktree add --detach "$BENCH_DIR/base" "$(git merge-base origin/main HEAD)"
+(cd "$BENCH_DIR/base" && go test -c -o "$BENCH_DIR/base.test" ./internal/api/impl/proxy/)
+git worktree remove "$BENCH_DIR/base"
+go test -c -o "$BENCH_DIR/pr.test" ./internal/api/impl/proxy/
+for i in 1 2 3 4 5 6; do
+  "$BENCH_DIR/base.test" -test.run '^$' -test.bench . -test.benchmem >> "$BENCH_DIR/base.txt"
+  "$BENCH_DIR/pr.test" -test.run '^$' -test.bench . -test.benchmem >> "$BENCH_DIR/pr.txt"
+done
+go run golang.org/x/perf/cmd/benchstat@latest base="$BENCH_DIR/base.txt" pr="$BENCH_DIR/pr.txt"
+```
+
+It takes about 3 minutes. While iterating, you can restrict the benchmarks with `-test.bench <regexp>`,
+but the final comparison must run all of them, without fewer runs or a shorter `-test.benchtime`, which would make the
+result meaningless.
+
+`B/op` and `allocs/op` are precise. `sec/op` also includes the round trip to the fake datasource on the loopback
+interface and the work of the fake datasource, so a regression of a few microseconds that doesn't allocate can stay
+within the noise. If your change adds computation to every request without allocating, explain its cost, for example
+with a CPU profile (`-test.cpuprofile`).
+
+If the change concerns the transport cache (`internal/api/impl/proxy/http/transport_cache.go`) or how the transport of a
+datasource is built, also compare the benchmarks of
+[transport_bench_test.go](internal/api/impl/proxy/http/transport_bench_test.go) the same way, with the package
+`./internal/api/impl/proxy/http/` and other names for the test binaries and the results. They measure the reuse of the
+connections, and some of them open a connection per request. On macOS, a closed connection keeps its local port for 30
+seconds (`TIME_WAIT`), so pause after each run of a test binary, otherwise a run can fail with
+`can't assign requested address` when no local port is left:
+
+```bash
+for i in 1 2 3 4 5 6; do
+  "$BENCH_DIR/base-http.test" -test.run '^$' -test.bench . -test.benchmem >> "$BENCH_DIR/base-http.txt"
+  sleep 30
+  "$BENCH_DIR/pr-http.test" -test.run '^$' -test.bench . -test.benchmem >> "$BENCH_DIR/pr-http.txt"
+  sleep 30
+done
+```
+
+In the PR description:
+
+- Paste the full `benchstat` output.
+- Explain and justify every regression reported by `benchstat` (in `sec/op`, `B/op` or `allocs/op`). A `~` means there
+  is no significant difference.
+- If the change adds work to a code path that no benchmark covers, add a benchmark for it in the same PR, for example a
+  case of `benchCases` for a new kind of authentication.
+- Don't modify the existing benchmarks or their fixtures unless it is required, as the comparison with the base would
+  no longer be possible. New benchmarks have no base value: mention them.
+
 ## Documentation
 
 Documentation is written in Markdown. To ensure some quality on our documentation, we are running

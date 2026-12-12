@@ -49,6 +49,9 @@ When creating or updating a folder, Perses validates the tree:
 
 - Each dashboard referenced in `spec.items` can appear **only once** in that folder resource.
 - The same dashboard can be referenced in **different** folder resources within the same project.
+- Sibling `Folder` items (sharing the same parent) must have **different** names. The items at the top level of
+  `spec.items` count as siblings too. The same name can be used by `Folder` items that have different parents, and by a
+  `Folder` item and a `Dashboard` item at the same level.
 - A `Dashboard` item cannot contain nested `items`.
 - Every item must have a non-empty `name`.
 - Each item `kind` must be `Folder` or `Dashboard`.
