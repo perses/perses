@@ -16,6 +16,7 @@ package v1
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	modelAPI "github.com/perses/perses/pkg/model/api"
 )
@@ -127,26 +128,38 @@ func (f *Folder) validate() error {
 	if f.Kind != KindFolder {
 		return fmt.Errorf("invalid kind: %q for a Folder type", f.Kind)
 	}
-	// Verify there is only one reference to a dashboard.
-	// We have to limit it because otherwise in the UI we won't be able to determinate from which folder the dashboard is coming from.
-	// You will likely have this link https://perses-dev/project/<your_project>/folders/<folder_name>/<dashboard_name>.
-	// Because the number of folders you can describe in this document is not limited but the URL is limited, you won't be able to put the folder tree in the URL.
-	//
-	// So if the dashboard is referenced in multiple sub-folder, the UI won't be able to know from which folder the dashboard is coming from.
-	itemList := make([]FolderItem, len(f.Spec.Items))
-	copy(itemList, f.Spec.Items)
-	dashboardSet := make(map[string]bool)
-	for len(itemList) > 0 {
-		var current FolderItem
-		current, itemList = itemList[0], itemList[1:]
-		if current.Kind == KindDashboard {
-			if !dashboardSet[current.Name] {
-				dashboardSet[current.Name] = true
-			} else {
-				return fmt.Errorf("dashboard %q is referenced multiple times in the folder %q", current.Name, f.Metadata.Name)
+	return f.validateItems(f.Spec.Items, make([]string, 0, 16), make(map[string]struct{}))
+}
+
+// validateItems walks the folder tree once and verifies two rules:
+//
+//   - A dashboard is referenced only once in the whole folder. Otherwise, the UI can't tell from which sub-folder the
+//     dashboard is coming from: the link is https://perses-dev/project/<your_project>/folders/<folder_name>/<dashboard_name>,
+//     and the folder tree can't be put in the URL as its depth is not limited.
+//   - Sibling sub-folders have different names. The UI reaches a sub-folder through the path made of the folder names,
+//     so two siblings with the same name share a path and one of them can't be reached. The same name can still be used
+//     under different parents, and by a sub-folder and a dashboard at the same level.
+//
+// path holds the names of the sub-folders leading to items, empty at the root of the folder.
+func (f *Folder) validateItems(items []FolderItem, path []string, dashboards map[string]struct{}) error {
+	subFolders := make(map[string]struct{})
+	for _, item := range items {
+		if item.Kind == KindDashboard {
+			if _, exists := dashboards[item.Name]; exists {
+				return fmt.Errorf("dashboard %q is referenced multiple times in the folder %q", item.Name, f.Metadata.Name)
 			}
-		} else {
-			itemList = append(itemList, current.Items...)
+			dashboards[item.Name] = struct{}{}
+			continue
+		}
+		if _, exists := subFolders[item.Name]; exists {
+			if len(path) == 0 {
+				return fmt.Errorf("sub-folder %q is defined multiple times at the root of the folder %q", item.Name, f.Metadata.Name)
+			}
+			return fmt.Errorf("sub-folder %q is defined multiple times under %q in the folder %q", item.Name, strings.Join(path, "/"), f.Metadata.Name)
+		}
+		subFolders[item.Name] = struct{}{}
+		if err := f.validateItems(item.Items, append(path, item.Name), dashboards); err != nil {
+			return err
 		}
 	}
 	return nil
