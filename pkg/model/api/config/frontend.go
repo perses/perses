@@ -62,6 +62,13 @@ type Explorer struct {
 	Enable bool `json:"enable" yaml:"enable"`
 }
 
+// Experimental contains the frontend features that are not stable yet. Behavior and config may change in the future.
+type Experimental struct {
+	// EnableNextComponents makes the UI render the `next` (Base UI) components instead of the MUI ones.
+	// Defaults to false (MUI components) when omitted.
+	EnableNextComponents bool `json:"enable_next_components,omitempty" yaml:"enable_next_components,omitempty"`
+}
+
 type Banner struct {
 	Severity string `json:"severity" yaml:"severity"`
 	Message  string `json:"message" yaml:"message"`
@@ -317,6 +324,8 @@ type Frontend struct {
 	// EnablePluginVersioning enables the dashboard "lock" button that pins every plugin to its latest available
 	// version. Defaults to false (feature hidden) when omitted.
 	EnableLockMode bool `json:"enable_lock_mode,omitempty" yaml:"enable_lock_mode,omitempty"`
+	// Experimental contains the frontend features that are not stable yet.
+	Experimental *Experimental `json:"experimental,omitempty" yaml:"experimental,omitempty"`
 	// Explorer is activating the different kind of explorer supported.
 	// Be sure you have installed an associated plugin for each explorer type.
 	Explorer Explorer `json:"explorer" yaml:"explorer"`
