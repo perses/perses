@@ -181,7 +181,7 @@ jobs:
       - name: Commit changes
         id: commit
         ## The commit is only pushed once the formulae have been installed and tested.
-        uses: stefanzweifel/git-auto-commit-action@v7.2.1
+        uses: stefanzweifel/git-auto-commit-action@v7.3.1
         with:
           repository: homebrew-tap
           branch: ${{ env.TAP_BRANCH }}
