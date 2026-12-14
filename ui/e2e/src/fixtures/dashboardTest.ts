@@ -12,7 +12,7 @@
 // limitations under the License.
 
 import type { DashboardResource } from '@perses-dev/client';
-import type { ConsoleMessage } from '@playwright/test';
+import type { ConsoleMessage, Page } from '@playwright/test';
 
 import type { MockQueryRangeConfig } from '../pages';
 import { AppHomePage, DashboardPage } from '../pages';
@@ -50,10 +50,19 @@ type DashboardTestFixtures = {
    */
   mockQueryRangeRequests: MockQueryRangeConfig;
 
+  /**
+   * Overrides the `experimental.enable_next_components` flag that the
+   * page receives from the server configuration: `true` renders the `next`
+   * components and `false` the MUI ones. When not set, the page uses the flag
+   * of the server.
+   */
+  nextComponents: boolean | undefined;
+
   dashboardPage: DashboardPage;
 };
 
 const BACKEND_BASE_URL = 'http://localhost:8080';
+const CONFIG_ROUTE = '**/api/config';
 
 async function getDashboardJson(projectName: string, dashboardName: string): Promise<DashboardResource> {
   const queryUrl = `${BACKEND_BASE_URL}/api/v1/projects/${projectName}/dashboards/${dashboardName}`;
@@ -145,6 +154,15 @@ function getMockDateScript(mockNow: number): string {
   }`;
 }
 
+async function overrideNextComponentsFlag(page: Page, nextComponents: boolean): Promise<void> {
+  await page.route(CONFIG_ROUTE, async (route) => {
+    const response = await route.fetch();
+    const config = await response.json();
+    config.experimental = { ...config.experimental, enable_next_components: nextComponents };
+    await route.fulfill({ response, json: config });
+  });
+}
+
 /**
  * Fixture for testing specific end-to-end testing dashboards.
  */
@@ -154,9 +172,19 @@ export const test = testBase.extend<DashboardTestOptions & DashboardTestFixtures
   modifiesDashboard: false,
   mockNow: 0,
   mockQueryRangeRequests: { queries: [] },
+  nextComponents: [undefined, { option: true }],
   ignoresConsoleErrors: [],
   dashboardPage: async (
-    { page, projectName, dashboardName, modifiesDashboard, mockNow, mockQueryRangeRequests, ignoresConsoleErrors },
+    {
+      page,
+      projectName,
+      dashboardName,
+      modifiesDashboard,
+      mockNow,
+      mockQueryRangeRequests,
+      nextComponents,
+      ignoresConsoleErrors,
+    },
     use,
     testInfo,
   ) => {
@@ -170,6 +198,10 @@ export const test = testBase.extend<DashboardTestOptions & DashboardTestFixtures
     if (mockNow) {
       // Injects date mock into the page.
       await page.addInitScript(getMockDateScript(mockNow));
+    }
+
+    if (nextComponents !== undefined) {
+      await overrideNextComponentsFlag(page, nextComponents);
     }
 
     const persesApp = new AppHomePage(page);
@@ -197,6 +229,7 @@ export const test = testBase.extend<DashboardTestOptions & DashboardTestFixtures
     await use(dashboardPage);
 
     await dashboardPage.cleanupMockRequests();
+    await page.unroute(CONFIG_ROUTE);
 
     if (modifiesDashboard) {
       // Clean up the duplicate dashboard created for the test.
@@ -211,5 +244,24 @@ export const test = testBase.extend<DashboardTestOptions & DashboardTestFixtures
     expect(consoleErrors, `${consoleErrors.length} console errors seen while running test.`).toHaveLength(0);
   },
 });
+
+/**
+ * Declares a group of tests that runs twice: once with the `next` components
+ * and once with the MUI ones. Use it for the tests of a component that has
+ * both implementations.
+ *
+ * @example
+ * describeWithBothComponentModes('Dashboard: Variable selector', () => {
+ *   test('picks an option', async ({ dashboardPage }) => {});
+ * });
+ */
+export function describeWithBothComponentModes(title: string, tests: () => void): void {
+  for (const nextComponents of [true, false]) {
+    test.describe(`${title} (${nextComponents ? 'next' : 'MUI'} components)`, () => {
+      test.use({ nextComponents });
+      tests();
+    });
+  }
+}
 
 export { expect } from './persesTest';

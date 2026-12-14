@@ -13,7 +13,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 
-import { test, expect } from '../fixtures/dashboardTest';
+import { describeWithBothComponentModes, test, expect } from '../fixtures/dashboardTest';
 
 test.use({
   dashboardName: 'VariableSelector',
@@ -46,7 +46,7 @@ function options(page: Page): Locator {
   return page.getByRole('option', { name: /^(?!.*selected$)/i });
 }
 
-test.describe('Dashboard: Variable selector', () => {
+describeWithBothComponentModes('Dashboard: Variable selector', () => {
   test('single list variable picks an option and closes the list', async ({ page, dashboardPage }) => {
     const cluster = dashboardPage.getVariable('cluster');
     await expect(cluster).toHaveValue('prod');

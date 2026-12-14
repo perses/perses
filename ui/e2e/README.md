@@ -53,6 +53,10 @@ Check out [Playwright's documentation](https://playwright.dev/docs/writing-tests
 - The project does not currently have a data source that can be used to test consistent rendering in plugins (e.g. a line chart with time series data). You can work around this by mocking network requests with the `mockQueryRangeRequests` option of the `dashboardTest` fixture. See `timeSeriesChartLegends.spec.ts` for an example.
   - The fixture registers the mocks before opening the dashboard. Do not register them from the test body (e.g. by calling `DashboardPage.mockQueryRangeRequests`): the panels send their queries as soon as the dashboard loads, so the mocks may not apply and the test becomes flaky.
 
+- The UI is migrating from MUI to the `next` components, behind the `experimental.enable_next_components` flag of the server configuration (see the [UI README](../README.md#experimental-next-components)). `dev/config.yaml` keeps the flag off, so the tests run with the MUI components by default.
+  - For a component that has both implementations, declare its tests with `describeWithBothComponentModes` from the `dashboardTest` fixture instead of `test.describe`. The tests then run once per implementation. See `variableSelector.spec.ts` for an example.
+  - To run tests with one implementation only, set the `nextComponents` option of the `dashboardTest` fixture: `test.use({ nextComponents: false })`. The fixture overrides the flag in the server configuration that the page receives; the backend is not restarted.
+
 ### Guidelines
 
 - Tests live in `ui/e2e/src/tests` and follow the `testName.spec.ts` naming scheme.
