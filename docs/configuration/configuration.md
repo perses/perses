@@ -208,6 +208,9 @@ access_token_ttl: <duration> | default = 15min # Optional
 refresh_token_ttl: <duration> | default = 24h # Optional
 
 # With this attribute, you can deactivate the Sign-up page which induces the deactivation of the endpoint that gives the possibility to create a user.
+# Users are then created through the provisioning, or at their first login with an OAuth or OIDC provider.
+# It is forced to true when the authentication is enabled without the native provider.
+# When your users come from an OAuth or OIDC provider, set it to true: see "Sign-up and role bindings" in the security considerations.
 disable_sign_up: <boolean> | default = false # Optional
 
 # Authentication providers

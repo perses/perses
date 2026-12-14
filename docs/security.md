@@ -20,6 +20,35 @@ internet-exposed deployment you should set `security.enable_auth: true` and
 configure an authentication provider (e.g.
 `security.authentication.providers.enable_native: true`).
 
+## Sign-up and role bindings
+
+When the native provider is enabled, anyone who can reach Perses can create an
+account from the sign-up page, unless
+`security.authentication.disable_sign_up` is `true`. The person who signs up
+chooses the user name.
+
+Role bindings refer to users by name. A binding can name a user who doesn't
+exist yet, for example a user who will log in through an OAuth or OIDC provider
+for the first time, and the bindings of a deleted user stay in place. So that
+nobody gets these roles by signing up with that name, the sign-up is refused
+when a `RoleBinding` or a `GlobalRoleBinding` names the user.
+
+This doesn't protect a binding created **after** someone signed up with the
+name: the binding grants the role to that account, whoever created it. If the
+name was meant for an OAuth/OIDC user, this user can't log in anymore either,
+because the name already belongs to an account with a password. Therefore:
+
+- When your users come from an OAuth or OIDC provider, set
+  `disable_sign_up: true`. Native users are then created through the
+  [provisioning](./configuration/provisioning.md).
+- With sign-up enabled, check that the account is the one you expect before
+  binding a role to it.
+
+Deleting a user doesn't remove them from the role bindings: the name stays
+unavailable for sign-up, and a user coming back through an OAuth/OIDC provider
+gets their roles back at their next login. To revoke the roles of a user, also
+remove the user from the bindings.
+
 ## Datasource proxy
 
 The datasource proxy forwards requests to the datasource's configured URL. A few
