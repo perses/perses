@@ -50,7 +50,8 @@ func (s *service) checkNameAvailable(name string) error {
 }
 
 // isUserBound returns true when the given name is a User subject of at least one RoleBinding or GlobalRoleBinding.
-// The names are compared ignoring the case, because the native login puts the login as typed by the user in the token.
+// The names are compared ignoring the case, as a defense in depth: the database lowercases the name after this check
+// when it isn't case sensitive, and its collation can ignore the case.
 func isUserBound(name string, roleBindings []*v1.RoleBinding, globalRoleBindings []*v1.GlobalRoleBinding) bool {
 	for _, rb := range roleBindings {
 		if hasUserSubject(name, rb.Spec.Subjects) {
