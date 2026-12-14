@@ -16,19 +16,24 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 
 	"github.com/gavv/httpexpect/v2"
 	databaseModel "github.com/perses/perses/internal/api/database/model"
 	"github.com/perses/perses/internal/api/dependency"
 	e2eframework "github.com/perses/perses/internal/api/e2e/framework"
+	"github.com/perses/perses/internal/api/provisioning"
 	"github.com/perses/perses/internal/api/utils"
 	modelAPI "github.com/perses/perses/pkg/model/api"
 	modelV1 "github.com/perses/perses/pkg/model/api/v1"
+	"github.com/perses/perses/pkg/model/api/v1/secret"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 const signUpRefusedMessage = "document already exists: the user name is not available"
@@ -132,5 +137,77 @@ func TestSignUpWithoutAuthIgnoresBindings(t *testing.T) {
 
 		signUp(expect, e2eframework.NewUser("future", "password")).Status(http.StatusOK)
 		return []modelAPI.Entity{project, binding, e2eframework.NewUser("future", "password")}
+	})
+}
+
+// TestSignUpUnavailableWithoutNativeProvider checks no account can be created when the native provider is disabled.
+func TestSignUpUnavailableWithoutNativeProvider(t *testing.T) {
+	providerServer, providerConfig := e2eframework.NewOIDCProviderTestServer(t, nil)
+	defer providerServer.Close()
+
+	conf := e2eframework.DefaultAuthConfig()
+	conf.Security.Authentication.Providers.EnableNative = false
+	conf.Security.Authentication.Providers.OIDC = append(conf.Security.Authentication.Providers.OIDC, providerConfig)
+	conf.Security.EncryptionKey = secret.Hidden("=tW$56zytgB&3jN2E%7-+qrGZE?v6LCc")
+	require.NoError(t, conf.Security.Verify())
+	require.True(t, conf.Security.Authentication.DisableSignUp)
+
+	e2eframework.WithServerConfig(t, conf, func(_ *httptest.Server, expect *httpexpect.Expect, manager dependency.Manager) []modelAPI.Entity {
+		signUp(expect, e2eframework.NewUser("squatter", "password")).StatusRange(httpexpect.Status4xx)
+		_, err := manager.Persistence().GetUser().Get("squatter")
+		assert.True(t, databaseModel.IsKeyNotFound(err), "the user must not be created, got %v", err)
+		return nil
+	})
+}
+
+// TestOIDCLoginGetsRoleBoundInAdvance checks a binding created before the first login still applies to the OIDC user.
+func TestOIDCLoginGetsRoleBoundInAdvance(t *testing.T) {
+	providerServer, providerConfig := e2eframework.NewOIDCProviderTestServer(t, nil)
+	defer providerServer.Close()
+
+	conf := e2eframework.DefaultAuthConfig()
+	conf.Security.Authentication.Providers.OIDC = append(conf.Security.Authentication.Providers.OIDC, providerConfig)
+
+	e2eframework.WithServerConfig(t, conf, func(_ *httptest.Server, expect *httpexpect.Expect, manager dependency.Manager) []modelAPI.Entity {
+		globalRole := e2eframework.NewGlobalRole("admin")
+		binding := bindUser(e2eframework.NewGlobalRoleBinding("oidc-admin"), "john.doeOIDC")
+		binding.Spec.Role = "admin"
+		e2eframework.CreateAndWaitUntilEntitiesExist(t, manager.Persistence(), globalRole, binding)
+
+		token := oidcDeviceCodeLogin(expect, providerConfig.SlugID)
+
+		created := e2eframework.NewGlobalRole("created-by-oidc")
+		expect.POST(fmt.Sprintf("%s/%s", utils.APIV1Prefix, utils.PathGlobalRole)).
+			WithJSON(created).
+			WithHeader(e2eframework.CreateAuthorizationHeader(token)).
+			Expect().
+			Status(http.StatusOK)
+
+		return []modelAPI.Entity{
+			e2eframework.NewUser("john.doeOIDC", ""),
+			globalRole,
+			binding,
+			created,
+		}
+	})
+}
+
+// TestProvisioningCreatesUserNamedByBinding checks provisioning still creates a user named by a provisioned binding.
+func TestProvisioningCreatesUserNamedByBinding(t *testing.T) {
+	e2eframework.WithServerConfig(t, e2eframework.DefaultAuthConfig(), func(_ *httptest.Server, _ *httpexpect.Expect, manager dependency.Manager) []modelAPI.Entity {
+		binding := bindUser(e2eframework.NewGlobalRoleBinding("provisioned"), "provisioned")
+		user := e2eframework.NewUser("provisioned", "password")
+
+		dir := t.TempDir()
+		// the file names make the binding read before the user.
+		writeEntityToFile(t, filepath.Join(dir, "a_binding.json"), binding)
+		writeEntityToFile(t, filepath.Join(dir, "z_user.json"), user)
+
+		task, _ := provisioning.New(manager.Service(), []string{dir}, true)
+		require.NoError(t, task.Execute(context.Background(), func() {}))
+
+		_, err := manager.Persistence().GetUser().Get("provisioned")
+		assert.NoError(t, err, "the provisioned user must be created")
+		return []modelAPI.Entity{binding, user}
 	})
 }
