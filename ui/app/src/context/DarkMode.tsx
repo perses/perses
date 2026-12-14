@@ -40,14 +40,14 @@ export const DarkModeContext = createContext<DarkModeContext | undefined>(undefi
 
 /**
  * Acts as theme provider for MUI and the `next` primitives, and allows switching to dark mode.
- * Mounts the `next` components only when `frontend.experimental.enable_next_components` is set.
+ * Mounts the `next` components only when `experimental.enable_next_components` is set.
  */
 export function DarkModeContextProvider(props: { children: React.ReactNode }): ReactElement {
   const browserPrefersDarkMode = useMediaQuery('(prefers-color-scheme: dark)');
   const { data: config } = useConfig();
   const configuredTheme = config?.frontend.default_user_preferences?.theme;
   const defaultDarkMode = configuredTheme ? configuredTheme === 'dark' : browserPrefersDarkMode;
-  const isNextComponentsEnabled = config?.frontend.experimental?.enable_next_components ?? false;
+  const isNextComponentsEnabled = config?.experimental?.enable_next_components ?? false;
 
   const [storedDarkMode, setDarkMode] = useLocalStorage<boolean | null>(DARK_MODE_PREFERENCE_KEY, null);
   const isDarkModeEnabled = storedDarkMode ?? defaultDarkMode;

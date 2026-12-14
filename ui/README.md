@@ -101,12 +101,11 @@ first [setup a local backend server](https://github.com/perses/perses/blob/main/
 
 ## Experimental: `next` components
 
-The UI is migrating from MUI to the primitives in `@perses-dev/components/next` (built on Base UI). The migrated components are behind an experimental flag in the [server configuration](../docs/configuration/configuration.md#experimental-config-for-ui-components). MUI is the default and the fallback.
+The UI is migrating from MUI to the primitives in `@perses-dev/components/next` (built on Base UI). The migrated components are behind an experimental flag in the [server configuration](../docs/configuration/configuration.md#experimental-config). MUI is the default and the fallback.
 
 ```yaml
-frontend:
-  experimental:
-    enable_next_components: true
+experimental:
+  enable_next_components: true
 ```
 
 - **Flag off or missing (default):** the app does not mount a `ComponentsProvider`, so every component renders its MUI implementation.

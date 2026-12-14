@@ -201,7 +201,6 @@ export interface ExperimentalConfig {
 export interface FrontendConfig {
   enable_keyboard_shortcuts?: boolean;
   enable_lock_mode?: boolean;
-  experimental?: ExperimentalConfig;
   important_dashboards?: ImportantDashboardGroupConfig[];
   logo?: LogoConfig;
   information?: string;
@@ -260,6 +259,7 @@ export interface ConfigModel {
   variable: VariableConfig;
   ephemeral_dashboard: EphemeralDashboardConfig;
   frontend: FrontendConfig;
+  experimental?: ExperimentalConfig;
 }
 
 type ConfigOptions = Omit<UseQueryOptions<ConfigModel, StatusError>, 'queryKey' | 'queryFn'>;

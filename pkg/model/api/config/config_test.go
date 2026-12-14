@@ -933,16 +933,15 @@ func TestResolveExperimental(t *testing.T) {
 		{
 			name: "enables the next components from the config file",
 			configData: `
-frontend:
-  experimental:
-    enable_next_components: true
+experimental:
+  enable_next_components: true
 `,
 			expected: &Experimental{EnableNextComponents: true},
 		},
 		{
 			name: "enables the next components from the environment variables",
 			env: map[string]string{
-				"PERSES_FRONTEND_EXPERIMENTAL_ENABLE_NEXT_COMPONENTS": "true",
+				"PERSES_EXPERIMENTAL_ENABLE_NEXT_COMPONENTS": "true",
 			},
 			expected: &Experimental{EnableNextComponents: true},
 		},
@@ -960,7 +959,7 @@ frontend:
 				Resolve(&resolvedConfig).
 				Verify()
 			assert.NoError(t, err)
-			assert.Equal(t, test.expected, resolvedConfig.Frontend.Experimental)
+			assert.Equal(t, test.expected, resolvedConfig.Experimental)
 		})
 	}
 }

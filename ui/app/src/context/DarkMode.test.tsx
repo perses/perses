@@ -47,8 +47,8 @@ vi.mock('../model/config-client', () => ({
     data: {
       frontend: {
         default_user_preferences: { theme: mockServerTheme },
-        experimental: { enable_next_components: mockEnableNextComponents },
       },
+      experimental: { enable_next_components: mockEnableNextComponents },
     },
   }),
 }));

@@ -134,6 +134,9 @@ search: <Search config> # Optional
 
 # The configuration to export the traces of the Perses server with the OpenTelemetry protocol (OTLP).
 opentelemetry: <OpenTelemetry config> # Optional
+
+# Features that are not stable yet. Behavior and config may change in the future.
+experimental: <Experimental config> # Optional
 ```
 
 ### Security config
@@ -1141,9 +1144,6 @@ enable_keyboard_shortcuts: <bool> | default = true # Optional
 # Enables the dashboard "lock" button that pins every plugin to its latest available version.
 enable_lock_mode: <bool> | default = false # Optional
 
-# Features that are not stable yet. Behavior and config may change in the future.
-experimental: <Experimental config> # Optional
-
 # Activating the different kind of explorer supported.
 explorer: <Explorer config>
 
@@ -1202,13 +1202,6 @@ navbar_url: <string> # Optional
 # URL of the image displayed on the sign-in, sign-up and authentication error pages.
 # The image is scaled to fit in 394x116 pixels.
 sign_in_url: <string> # Optional
-```
-
-#### Experimental config for ui components
-
-```yaml
-# When true, the UI renders the `next` (Base UI) components instead of the MUI ones.
-enable_next_components: <bool> | default = false # Optional
 ```
 
 #### Explorer config
@@ -1444,4 +1437,13 @@ opentelemetry:
     type: Bearer
     credentialsFile: /etc/perses/otel/token
   sampling_ratio: 0.1
+```
+
+### Experimental config
+
+Features that are not stable yet. Behavior and config may change in the future.
+
+```yaml
+# When true, the UI renders the `next` (Base UI) components instead of the MUI ones.
+enable_next_components: <bool> | default = false # Optional
 ```
