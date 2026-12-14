@@ -16,7 +16,6 @@
 package api
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -103,17 +102,18 @@ func TestSignUpRefusesBoundNames(t *testing.T) {
 			assertSignUpRefused(t, signUp(expect, e2eframework.NewUser("taken", "password")), manager, "taken", true)
 		})
 		t.Run("name free again once its binding is deleted", func(t *testing.T) {
-			assert.NoError(t, manager.Persistence().GetRoleBinding().Delete("signup", "future"))
+			require.NoError(t, manager.Persistence().GetRoleBinding().Delete("signup", "future"))
 			signUp(expect, e2eframework.NewUser("future", "password")).Status(http.StatusOK)
 		})
-		// the RoleBinding "future" was deleted by the last subtest.
-		return []modelAPI.Entity{
-			project,
-			globalBinding,
-			e2eframework.NewUser("free", "password"),
-			e2eframework.NewUser("taken", "password"),
-			e2eframework.NewUser("future", "password"),
+		// The RoleBinding "future" goes with the project. Only the users that exist are cleaned up, so that the cleanup
+		// still works when a subtest fails or isn't selected.
+		entities := []modelAPI.Entity{project, globalBinding}
+		for _, name := range []string{"free", "taken", "future"} {
+			if _, err := manager.Persistence().GetUser().Get(name); err == nil {
+				entities = append(entities, e2eframework.NewUser(name, "password"))
+			}
 		}
+		return entities
 	})
 }
 
@@ -122,7 +122,7 @@ func TestSignUpRefusesDeletedUserName(t *testing.T) {
 		signUp(expect, e2eframework.NewUser("eve", "password")).Status(http.StatusOK)
 		binding := bindUser(e2eframework.NewGlobalRoleBinding("eve"), "eve")
 		e2eframework.CreateAndWaitUntilEntitiesExist(t, manager.Persistence(), binding)
-		assert.NoError(t, manager.Persistence().GetUser().Delete("eve"))
+		require.NoError(t, manager.Persistence().GetUser().Delete("eve"))
 
 		assertSignUpRefused(t, signUp(expect, e2eframework.NewUser("eve", "password")), manager, "eve", false)
 		return []modelAPI.Entity{binding}
@@ -163,7 +163,8 @@ func TestSignUpUnavailableWithoutNativeProvider(t *testing.T) {
 	require.True(t, conf.Security.Authentication.DisableSignUp)
 
 	e2eframework.WithServerConfig(t, conf, func(_ *httptest.Server, expect *httpexpect.Expect, manager dependency.Manager) []modelAPI.Entity {
-		signUp(expect, e2eframework.NewUser("squatter", "password")).StatusRange(httpexpect.Status4xx)
+		// The sign-up route isn't registered, and echo answers 405 as GET /api/v1/users exists.
+		signUp(expect, e2eframework.NewUser("squatter", "password")).Status(http.StatusMethodNotAllowed)
 		_, err := manager.Persistence().GetUser().Get("squatter")
 		assert.True(t, databaseModel.IsKeyNotFound(err), "the user must not be created, got %v", err)
 		return nil
@@ -214,9 +215,11 @@ func TestProvisioningCreatesUserNamedByBinding(t *testing.T) {
 		writeEntityToFile(t, filepath.Join(dir, "z_user.json"), user)
 
 		task, _ := provisioning.New(manager.Service(), []string{dir}, true)
-		require.NoError(t, task.Execute(context.Background(), func() {}))
+		require.NoError(t, task.Execute(t.Context(), func() {}))
 
-		_, err := manager.Persistence().GetUser().Get("provisioned")
+		_, err := manager.Persistence().GetGlobalRoleBinding().Get("provisioned")
+		require.NoError(t, err, "the binding must be provisioned")
+		_, err = manager.Persistence().GetUser().Get("provisioned")
 		assert.NoError(t, err, "the provisioned user must be created")
 		return []modelAPI.Entity{binding, user}
 	})

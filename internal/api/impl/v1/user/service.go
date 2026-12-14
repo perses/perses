@@ -70,7 +70,8 @@ func (s *service) create(entity *v1.User, isSignUp bool) (*v1.PublicUser, error)
 	// save the hash in the password field and clear the passwordHash field
 	entity.Spec.NativeProvider.Password = hashedPassword
 	entity.Spec.NativeProvider.PasswordHash = ""
-	// The check comes after the hash of the password, so refusing a bound name costs the same hash as refusing an existing user.
+	// The check comes after the hash of the password, so refusing a bound name takes about as long as refusing an existing
+	// user.
 	if isSignUp {
 		if checkErr := s.checkNameAvailable(entity.Metadata.Name); checkErr != nil {
 			return nil, checkErr
