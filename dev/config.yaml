@@ -37,6 +37,8 @@ frontend:
   explorer:
     enable: true
   enable_lock_mode: true
+  experimental:
+    enable_next_components: true
 
   important_dashboards:
     - title: "Perses demos"
