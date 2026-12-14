@@ -201,6 +201,11 @@ func (s *Security) Verify() error {
 		return errors.New("impossible to enable auth if no authentication provider is setup")
 	}
 
+	// Without the native provider, a signed-up user could only take the name of a future OAuth/OIDC user.
+	if s.EnableAuth && !s.Authentication.Providers.EnableNative {
+		s.Authentication.DisableSignUp = true
+	}
+
 	if s.EnableAuth && !s.Authorization.Provider.Kubernetes.Enable {
 		s.Authorization.Provider.Native.Enable = true
 	}
