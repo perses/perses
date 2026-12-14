@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/perses/common/config"
+	"github.com/perses/perses/pkg/model/api/v1/secret"
 	"github.com/sirupsen/logrus"
 	logrustest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
@@ -308,6 +309,58 @@ cors:
 			} else {
 				assert.ErrorContains(t, err, test.errMessage)
 			}
+		})
+	}
+}
+
+func TestSecurity_VerifyDisableSignUp(t *testing.T) {
+	testSuite := []struct {
+		title         string
+		enableAuth    bool
+		enableNative  bool
+		oauth         []OAuthProvider
+		disableSignUp bool
+		want          bool
+	}{
+		{
+			title:      "auth without native provider forces it",
+			enableAuth: true,
+			oauth:      []OAuthProvider{{}},
+			want:       true,
+		},
+		{
+			title:        "auth with native provider leaves sign-up enabled",
+			enableAuth:   true,
+			enableNative: true,
+			want:         false,
+		},
+		{
+			title:         "auth with native provider leaves sign-up disabled",
+			enableAuth:    true,
+			enableNative:  true,
+			disableSignUp: true,
+			want:          true,
+		},
+		{
+			title: "no auth leaves it unchanged",
+			want:  false,
+		},
+	}
+	for _, test := range testSuite {
+		t.Run(test.title, func(t *testing.T) {
+			s := &Security{
+				EncryptionKey: secret.Hidden("=tW$56zytgB&3jN2E%7-+qrGZE?v6LCc"),
+				EnableAuth:    test.enableAuth,
+				Authentication: AuthenticationConfig{
+					DisableSignUp: test.disableSignUp,
+					Providers: AuthenticationProviders{
+						EnableNative: test.enableNative,
+						OAuth:        test.oauth,
+					},
+				},
+			}
+			require.NoError(t, s.Verify())
+			assert.Equal(t, test.want, s.Authentication.DisableSignUp)
 		})
 	}
 }
