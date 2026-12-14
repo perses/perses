@@ -99,6 +99,21 @@ You can also run a script across all packages in the workspace using NPM's
 Note: If you are trying to run the app (`npm run start -w app`), you may need to
 first [setup a local backend server](https://github.com/perses/perses/blob/main/CONTRIBUTING.md).
 
+## Experimental: `next` components
+
+The UI is migrating from MUI to the primitives in `@perses-dev/components/next` (built on Base UI). The migrated components are behind an experimental flag in the [server configuration](../docs/configuration/configuration.md#experimental-config-for-ui-components). MUI is the default and the fallback.
+
+```yaml
+frontend:
+  experimental:
+    enable_next_components: true
+```
+
+- **Flag off or missing (default):** the app does not mount a `ComponentsProvider`, so every component renders its MUI implementation.
+- **Flag on:** the app mounts a `ComponentsProvider` with the default `next` components in `app/src/context/DarkMode.tsx`. Migrated library components, such as `Variable` in `@perses-dev/dashboards`, then render their `next` implementation.
+- **Local development and e2e:** `dev/config.yaml` turns the flag on. To work on the MUI implementation, set it to `false` and restart the backend.
+- **Rule for migrated components:** while the flag exists, a migrated component must keep an MUI twin and pick one with `useHasComponentsProvider()`. A component that calls `useComponents()` with no fallback throws when the flag is off. Keep unit tests for the MUI twin, since e2e runs with the flag on.
+
 ## Troubleshooting
 
 ### I am getting build errors. What do I do?
