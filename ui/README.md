@@ -111,8 +111,8 @@ frontend:
 
 - **Flag off or missing (default):** the app does not mount a `ComponentsProvider`, so every component renders its MUI implementation.
 - **Flag on:** the app mounts a `ComponentsProvider` with the default `next` components in `app/src/context/DarkMode.tsx`. Migrated library components, such as `Variable` in `@perses-dev/dashboards`, then render their `next` implementation.
-- **Local development and e2e:** `dev/config.yaml` turns the flag on. To work on the MUI implementation, set it to `false` and restart the backend.
-- **Rule for migrated components:** while the flag exists, a migrated component must keep an MUI twin and pick one with `useHasComponentsProvider()`. A component that calls `useComponents()` with no fallback throws when the flag is off. Keep unit tests for the MUI twin, since e2e runs with the flag on.
+- **Local development and e2e:** `dev/config.yaml` keeps the flag off, so the app renders MUI like a default deployment. To work on the `next` implementation, set it to `true` and restart the backend.
+- **Rule for migrated components:** while the flag exists, a migrated component must keep an MUI twin and pick one with `useHasComponentsProvider()`. A component that calls `useComponents()` with no fallback throws when the flag is off. Keep unit tests for both implementations, since e2e runs with the flag off.
 
 ## Troubleshooting
 
