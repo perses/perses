@@ -14,10 +14,40 @@
 package user
 
 import (
+	"fmt"
 	"strings"
 
+	apiInterface "github.com/perses/perses/internal/api/interface"
+	"github.com/perses/perses/internal/api/interface/v1/globalrolebinding"
+	"github.com/perses/perses/internal/api/interface/v1/rolebinding"
 	v1 "github.com/perses/perses/pkg/model/api/v1"
+	"github.com/sirupsen/logrus"
 )
+
+// errNameNotAvailable is returned (as a 409) when an anonymous sign-up asks for a name that is already used by a user
+// or by a role binding. Both cases return the same error, so the caller cannot tell them apart.
+var errNameNotAvailable = fmt.Errorf("%w: the user name is not available", apiInterface.ConflictError)
+
+// checkNameAvailable refuses a name that a RoleBinding or a GlobalRoleBinding gives roles to.
+// Otherwise, the anonymous sign-up of that name would grant these roles to the caller.
+func (s *service) checkNameAvailable(name string) error {
+	// An empty query lists the bindings of every project.
+	roleBindings, err := s.roleBindingDAO.List(&rolebinding.Query{})
+	if err != nil {
+		logrus.WithError(err).Error("unable to list the role bindings during a sign-up")
+		return apiInterface.InternalError
+	}
+	globalRoleBindings, err := s.globalRoleBindingDAO.List(&globalrolebinding.Query{})
+	if err != nil {
+		logrus.WithError(err).Error("unable to list the global role bindings during a sign-up")
+		return apiInterface.InternalError
+	}
+	if isUserBound(name, roleBindings, globalRoleBindings) {
+		logrus.Debugf("sign-up of %q refused: a role binding names this user", name)
+		return errNameNotAvailable
+	}
+	return nil
+}
 
 // isUserBound returns true when the given name is a User subject of at least one RoleBinding or GlobalRoleBinding.
 // The names are compared ignoring the case, because the native login puts the login as typed by the user in the token.

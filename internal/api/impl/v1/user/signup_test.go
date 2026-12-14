@@ -14,9 +14,20 @@
 package user
 
 import (
+	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/labstack/echo/v5"
+	"github.com/perses/perses/internal/api/authorization"
+	databaseModel "github.com/perses/perses/internal/api/database/model"
+	apiInterface "github.com/perses/perses/internal/api/interface"
+	"github.com/perses/perses/internal/api/interface/v1/globalrolebinding"
+	"github.com/perses/perses/internal/api/interface/v1/rolebinding"
+	"github.com/perses/perses/internal/api/interface/v1/user"
+	"github.com/perses/perses/internal/api/utils"
 	v1 "github.com/perses/perses/pkg/model/api/v1"
 	"github.com/stretchr/testify/assert"
 )
@@ -88,6 +99,98 @@ func BenchmarkIsUserBound(b *testing.B) {
 					b.Fatal("unexpected match")
 				}
 			}
+		})
+	}
+}
+
+type stubUserDAO struct {
+	user.DAO
+	createErr error
+	created   bool
+}
+
+func (d *stubUserDAO) Create(_ *v1.User) error {
+	d.created = true
+	return d.createErr
+}
+
+type stubRoleBindingDAO struct {
+	rolebinding.DAO
+	list   []*v1.RoleBinding
+	err    error
+	listed bool
+}
+
+func (d *stubRoleBindingDAO) List(_ *rolebinding.Query) ([]*v1.RoleBinding, error) {
+	d.listed = true
+	return d.list, d.err
+}
+
+type stubGlobalRoleBindingDAO struct {
+	globalrolebinding.DAO
+}
+
+func (d *stubGlobalRoleBindingDAO) List(_ *globalrolebinding.Query) ([]*v1.GlobalRoleBinding, error) {
+	return nil, nil
+}
+
+type stubAuthz struct {
+	authorization.Authorization
+	enabled bool
+}
+
+func (a stubAuthz) IsEnabled() bool {
+	return a.enabled
+}
+
+func (a stubAuthz) RefreshPermissionsAndRoles() error {
+	return nil
+}
+
+func newContext(anonymous bool) *echo.Context {
+	ctx := echo.New().NewContext(httptest.NewRequest(http.MethodPost, "/api/v1/users", nil), httptest.NewRecorder())
+	ctx.Set(utils.ContextKeyAnonymous, anonymous)
+	return ctx
+}
+
+func TestServiceCreateSignUp(t *testing.T) {
+	bound := []*v1.RoleBinding{rb(userSubject("future"))}
+	conflict := &databaseModel.Error{Key: "future", Code: databaseModel.ErrorCodeConflict}
+	listErr := errors.New("db down")
+	tests := []struct {
+		name        string
+		authz       bool
+		ctx         *echo.Context
+		bindings    []*v1.RoleBinding
+		listErr     error
+		createErr   error
+		wantErr     error
+		wantListed  bool
+		wantCreated bool
+	}{
+		{name: "anonymous sign-up, free name", authz: true, ctx: newContext(true), wantListed: true, wantCreated: true},
+		{name: "anonymous sign-up, bound name", authz: true, ctx: newContext(true), bindings: bound, wantErr: errNameNotAvailable, wantListed: true},
+		{name: "anonymous sign-up, existing user", authz: true, ctx: newContext(true), createErr: conflict, wantErr: errNameNotAvailable, wantListed: true, wantCreated: true},
+		{name: "anonymous sign-up, listing fails", authz: true, ctx: newContext(true), listErr: listErr, wantErr: apiInterface.InternalError, wantListed: true},
+		{name: "authorization disabled", authz: false, ctx: newContext(true), bindings: bound, wantCreated: true},
+		{name: "provisioning (nil context)", authz: true, ctx: nil, bindings: bound, wantCreated: true},
+		{name: "authenticated route", authz: true, ctx: newContext(false), bindings: bound, wantCreated: true},
+		{name: "existing user outside a sign-up", authz: true, ctx: nil, createErr: conflict, wantErr: conflict, wantCreated: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			userDAO := &stubUserDAO{createErr: test.createErr}
+			rbDAO := &stubRoleBindingDAO{list: test.bindings, err: test.listErr}
+			svc := NewService(userDAO, rbDAO, &stubGlobalRoleBindingDAO{}, stubAuthz{enabled: test.authz})
+			usr := &v1.User{Kind: v1.KindUser, Metadata: *v1.NewMetadata("future")}
+			_, err := svc.Create(test.ctx, usr)
+			if test.wantErr == nil {
+				assert.NoError(t, err)
+			} else {
+				assert.ErrorIs(t, err, test.wantErr)
+			}
+			assert.Equal(t, test.wantListed, rbDAO.listed, "role bindings listed")
+			assert.Equal(t, test.wantCreated, userDAO.created, "Create called")
 		})
 	}
 }
