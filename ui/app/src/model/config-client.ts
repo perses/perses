@@ -194,9 +194,14 @@ export interface LogoConfig {
   sign_in_url?: string;
 }
 
+export interface ExperimentalConfig {
+  enable_next_components?: boolean;
+}
+
 export interface FrontendConfig {
   enable_keyboard_shortcuts?: boolean;
   enable_lock_mode?: boolean;
+  experimental?: ExperimentalConfig;
   important_dashboards?: ImportantDashboardGroupConfig[];
   logo?: LogoConfig;
   information?: string;

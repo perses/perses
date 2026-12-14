@@ -40,12 +40,14 @@ export const DarkModeContext = createContext<DarkModeContext | undefined>(undefi
 
 /**
  * Acts as theme provider for MUI and the `next` primitives, and allows switching to dark mode.
+ * Mounts the `next` components only when `frontend.experimental.enable_next_components` is set.
  */
 export function DarkModeContextProvider(props: { children: React.ReactNode }): ReactElement {
   const browserPrefersDarkMode = useMediaQuery('(prefers-color-scheme: dark)');
   const { data: config } = useConfig();
   const configuredTheme = config?.frontend.default_user_preferences?.theme;
   const defaultDarkMode = configuredTheme ? configuredTheme === 'dark' : browserPrefersDarkMode;
+  const isNextComponentsEnabled = config?.frontend.experimental?.enable_next_components ?? false;
 
   const [storedDarkMode, setDarkMode] = useLocalStorage<boolean | null>(DARK_MODE_PREFERENCE_KEY, null);
   const isDarkModeEnabled = storedDarkMode ?? defaultDarkMode;
@@ -75,14 +77,20 @@ export function DarkModeContextProvider(props: { children: React.ReactNode }): R
     return generateChartsTheme(theme, { echartsTheme: ECHARTS_THEME_OVERRIDES });
   }, [theme]);
 
+  const children = <DarkModeContext.Provider value={darkModeContext}>{props.children}</DarkModeContext.Provider>;
+
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline enableColorScheme={true} />
       <ChartsProvider chartsTheme={chartsTheme} enablePinning={true}>
         <ThemeModeProvider mode={isDarkModeEnabled ? 'dark' : 'light'}>
-          <ComponentsProvider components={defaultComponents} icons={defaultIcons}>
-            <DarkModeContext.Provider value={darkModeContext}>{props.children}</DarkModeContext.Provider>
-          </ComponentsProvider>
+          {isNextComponentsEnabled ? (
+            <ComponentsProvider components={defaultComponents} icons={defaultIcons}>
+              {children}
+            </ComponentsProvider>
+          ) : (
+            children
+          )}
         </ThemeModeProvider>
       </ChartsProvider>
     </ThemeProvider>

@@ -23,6 +23,7 @@ import { DarkModeContextProvider, useDarkMode } from './DarkMode';
 let mockStoredDarkMode: boolean | null = null;
 let mockServerTheme: 'light' | 'dark' | undefined;
 let mockBrowserPrefersDarkMode = false;
+let mockEnableNextComponents: boolean | undefined;
 
 vi.mock('@mui/material', () => ({
   CssBaseline: (): null => null,
@@ -43,7 +44,12 @@ vi.mock('@perses-dev/dashboards', () => ({
 
 vi.mock('../model/config-client', () => ({
   useConfig: (): object => ({
-    data: { frontend: { default_user_preferences: { theme: mockServerTheme } } },
+    data: {
+      frontend: {
+        default_user_preferences: { theme: mockServerTheme },
+        experimental: { enable_next_components: mockEnableNextComponents },
+      },
+    },
   }),
 }));
 
@@ -62,6 +68,7 @@ describe('DarkModeContextProvider', () => {
     mockStoredDarkMode = null;
     mockServerTheme = undefined;
     mockBrowserPrefersDarkMode = false;
+    mockEnableNextComponents = undefined;
   });
 
   it('uses the server default when no user preference is stored', () => {
@@ -98,8 +105,9 @@ describe('DarkModeContextProvider', () => {
     expect(screen.queryByText('dark')).not.toBeNull();
   });
 
-  it('mounts the next components provider and theme mode for its children', () => {
+  it('mounts the next components provider and theme mode when the experimental flag is enabled', () => {
     mockStoredDarkMode = true;
+    mockEnableNextComponents = true;
     render(
       <DarkModeContextProvider>
         <NextComponentsConsumer />
@@ -110,4 +118,20 @@ describe('DarkModeContextProvider', () => {
     expect(consumer).toHaveTextContent('default');
     expect(consumer.closest('[data-perses-mode]')).toHaveAttribute('data-perses-mode', 'dark');
   });
+
+  it.each([false, undefined])(
+    'does not mount the next components provider when the experimental flag is %s',
+    (flag) => {
+      mockEnableNextComponents = flag;
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      expect(() =>
+        render(
+          <DarkModeContextProvider>
+            <NextComponentsConsumer />
+          </DarkModeContextProvider>,
+        ),
+      ).toThrow('No ComponentsContext found');
+    },
+  );
 });
