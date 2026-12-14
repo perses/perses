@@ -34,7 +34,8 @@ nobody gets these roles by signing up with that name, the sign-up is refused
 when a `RoleBinding` or a `GlobalRoleBinding` names the user.
 
 This doesn't protect a binding created **after** someone signed up with the
-name: the binding grants the role to that account, whoever created it. If the
+name, including a binding you delete and create again to change its role: the
+binding grants the role to that account, whoever created it. If the
 name was meant for an OAuth/OIDC user, this user can't log in anymore either,
 because the name already belongs to an account with a password. Therefore:
 
@@ -44,10 +45,15 @@ because the name already belongs to an account with a password. Therefore:
 - With sign-up enabled, check that the account is the one you expect before
   binding a role to it.
 
-Deleting a user doesn't remove them from the role bindings: the name stays
-unavailable for sign-up, and a user coming back through an OAuth/OIDC provider
-gets their roles back at their next login. To revoke the roles of a user, also
-remove the user from the bindings.
+While the sign-up is enabled, the API refuses to create a user that a binding
+already names, even for an administrator. Create a native user before binding a
+role to them, or create them through the
+[provisioning](./configuration/provisioning.md).
+
+Deleting a user doesn't remove them from the role bindings. The name stays
+unavailable for sign-up, but anyone who logs in with this name through an OAuth
+or OIDC provider gets the roles of these bindings: the check only covers the
+sign-up. So when you delete a user, also remove them from the bindings.
 
 ## Datasource proxy
 
