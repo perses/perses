@@ -25,7 +25,7 @@ Beyond its core usage, Perses aims to achieve several broader goals:
 - **Open specification for dashboards**. Perses is also an initiative to define a standardized dashboard specification, fostering interoperability across observability tools.
 - **Integrability**. Perses provides various npm packages that allow developers to embed panels and dashboards into their own UIs, benefiting from the work done in Perses. For instance, these packages could be used in the future to enhance data visualization in the Prometheus UI.
 - **Extensibility**. Perses supports multiple kinds of plugins, enabling users to extend the tool’s native capabilities to suit specific needs.
-- **GitOps-friendly**. SDKs, CI/CD libraries, static validation, native CLI.. Perses provides everything you need for a great Dashboard-as-Code experience.
+- **GitOps-friendly**. SDKs, CI/CD libraries, static validation, native CLI. Perses provides everything you need for a great Dashboard-as-Code experience.
 - **Kubernetes-native mode**. Dashboard definitions will be deployable into and readable from individual application namespaces using Custom Resource Definitions (CRDs). For more information on that topic you can take a look at the [Perses Operator](https://github.com/perses/perses-operator).
 
 Want to learn more? Check the [documentation website](https://perses.dev).
@@ -73,7 +73,8 @@ Each [GitHub release](https://github.com/perses/perses/releases) includes SBOM a
 
 ### Docker images
 
-Docker images are available on [Docker Hub](https://hub.docker.com/r/persesdev/perses).
+Docker images are available on [Docker Hub](https://hub.docker.com/r/persesdev/perses) (`persesdev/perses`) and
+on [Quay](https://quay.io/repository/persesdev/perses) (`quay.io/persesdev/perses`).
 
 You can launch a Perses container for trying it out with:
 
@@ -90,11 +91,13 @@ We have [a Homebrew tap](https://github.com/perses/homebrew-tap) so macOS and Li
 
 ### Building from source
 
-To build Perses from source code, You need:
+To build Perses from source code, you need:
 
-- Go [version 1.26 or greater](https://golang.org/doc/install).
-- NodeJS [version 22 or greater](https://nodejs.org/).
-- npm [version 10 or greater](https://www.npmjs.com/).
+- Go [version 1.27 or greater](https://golang.org/doc/install).
+- NodeJS [version 24 or greater](https://nodejs.org/).
+- npm [version 11 or greater](https://www.npmjs.com/).
+
+The exact versions are set in [go.mod](./go.mod) and [ui/.nvmrc](./ui/.nvmrc).
 
 Start by cloning the repository:
 
@@ -104,12 +107,21 @@ cd perses
 ```
 
 Then you can use `make build` that would build the web assets and then Perses itself (and also the Perses CLI that can
-be used to interact directly with the Perses API in case you prefer to browser the API using a terminal).
+be used to interact directly with the Perses API in case you prefer to browse the API using a terminal).
 
 ```bash
 make build
 ./bin/perses --config=your_config.yml
 ```
+
+## Security
+
+By default, authentication is disabled: anyone who can reach Perses can modify any resource and use the datasource
+proxy. Before you expose Perses to other users or to the internet, read the
+[security considerations](./docs/security.md). Since v0.55.0, an encryption key (`encryption_key` or
+`encryption_key_file`) is required when authentication is enabled.
+
+To report a vulnerability, follow the [security policy](./SECURITY.md).
 
 ## Contributing and development
 
@@ -118,9 +130,13 @@ document [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### UI development
 
-If you are primarily interested in contributing to the UI application and libraries, please refer to
+If you are primarily interested in contributing to the UI application, please refer to
 the [UI Readme](./ui/README.md). It includes quick start instructions for how to build, run, and test the React UI. It
 also includes details about the architecture and [guidelines](./ui/ui-guidelines.md) for development.
+
+The reusable UI libraries (components, dashboards, plugin system, ...) are maintained in
+the [perses/shared](https://github.com/perses/shared) repository. The [UI package architecture](./docs/ui-package-architecture.md)
+page describes how the packages of the different repositories depend on each other.
 
 ## License
 
