@@ -117,6 +117,35 @@ func ClearAllKeys(t *testing.T, dao databaseModel.DAO, entities ...modelAPI.Enti
 	}
 }
 
+// ClearEntities deletes the given entities from the database. The project service creates Roles and RoleBindings
+// along with every project created through the API, and deletes them with it. Deleting a project through the DAO
+// would leave them behind and the next test would find them. So, for every project, this function deletes its
+// RoleBindings and its Roles (in this order, like the project service) before deleting the project itself.
+// The entities that are not projects are deleted first: a test can return a Role or a RoleBinding of a project, and
+// deleting it after the project's own cleanup would fail with a not found error.
+func ClearEntities(t *testing.T, persistence dependency.PersistenceManager, entities ...modelAPI.Entity) {
+	var projects, others []modelAPI.Entity
+	for _, entity := range entities {
+		if modelV1.Kind(entity.GetKind()) == modelV1.KindProject {
+			projects = append(projects, entity)
+		} else {
+			others = append(others, entity)
+		}
+	}
+	ClearAllKeys(t, persistence.GetPersesDAO(), others...)
+	for _, project := range projects {
+		// DeleteAll doesn't fail when the project has no RoleBinding or Role: nothing to tolerate here.
+		name := project.GetMetadata().GetName()
+		if err := persistence.GetRoleBinding().DeleteAll(name); err != nil {
+			t.Fatal(err)
+		}
+		if err := persistence.GetRole().DeleteAll(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ClearAllKeys(t, persistence.GetPersesDAO(), projects...)
+}
+
 func defaultFileConfig() *apiConfig.File {
 	return &apiConfig.File{
 		Folder:        "./test",
@@ -211,7 +240,7 @@ func WithServer(t *testing.T, testFunc func(*httptest.Server, *httpexpect.Expect
 	defer dependencyManager.Persistence().GetPersesDAO().Close()
 	defer server.Close()
 	entities := testFunc(server, expect, dependencyManager)
-	ClearAllKeys(t, dependencyManager.Persistence().GetPersesDAO(), entities...)
+	ClearEntities(t, dependencyManager.Persistence(), entities...)
 }
 
 func WithServerAuthConfig(t *testing.T, testFunc func(*httptest.Server, *httpexpect.Expect, dependency.Manager, string) []modelAPI.Entity) {
@@ -222,7 +251,7 @@ func WithServerAuthConfig(t *testing.T, testFunc func(*httptest.Server, *httpexp
 	token, usrEntity := createAliceUserAndLogin(expect)
 	globalRole, globalRoleBinding := createRoleAndBidingForAlice(t, dependencyManager)
 	entities := testFunc(server, expect, dependencyManager, token)
-	ClearAllKeys(t, dependencyManager.Persistence().GetPersesDAO(), append(entities, usrEntity, globalRole, globalRoleBinding)...)
+	ClearEntities(t, dependencyManager.Persistence(), append(entities, usrEntity, globalRole, globalRoleBinding)...)
 }
 
 func WithServerConfig(t *testing.T, config apiConfig.Config, testFunc func(*httptest.Server, *httpexpect.Expect, dependency.Manager) []modelAPI.Entity) {
@@ -230,7 +259,7 @@ func WithServerConfig(t *testing.T, config apiConfig.Config, testFunc func(*http
 	defer dependencyManager.Persistence().GetPersesDAO().Close()
 	defer server.Close()
 	entities := testFunc(server, expect, dependencyManager)
-	ClearAllKeys(t, dependencyManager.Persistence().GetPersesDAO(), entities...)
+	ClearEntities(t, dependencyManager.Persistence(), entities...)
 }
 
 // NewOAuthProviderTestServer creates a new OAuth provider server that will be used to test the OAuth login.
