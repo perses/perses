@@ -68,6 +68,8 @@ GET /api/v1/users/<name>
 POST /api/v1/users
 ```
 
+When the authentication is enabled, this endpoint is the sign-up: it doesn't need a token, and it refuses (`409`) a name that a `RoleBinding` or a `GlobalRoleBinding` already names. It doesn't exist when the sign-up is disabled (`disable_sign_up`), which is forced when the authentication is enabled without the native provider. See [Sign-up and role bindings](../security.md#sign-up-and-role-bindings).
+
 ### Update a single `User`
 
 ```bash
