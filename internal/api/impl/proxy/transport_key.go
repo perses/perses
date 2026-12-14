@@ -38,3 +38,13 @@ func projectTransportKey(projectName, datasourceName string) string {
 func dashboardTransportKey(projectName, dashboardName, datasourceName string) string {
 	return transportKey("dashboard", projectName, dashboardName, datasourceName)
 }
+
+// credentialsKey returns the key identifying a secret in the AWS credentials cache of the HTTP proxy
+// (see http.AWSCredentialsCache). The secret of a global datasource is a global secret (empty projectName),
+// the one of a project or dashboard datasource is a secret of the project.
+func credentialsKey(projectName, secretName string) string {
+	if projectName == "" {
+		return transportKey("global", secretName)
+	}
+	return transportKey("project", projectName, secretName)
+}

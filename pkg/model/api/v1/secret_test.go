@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/perses/perses/pkg/model/api/v1/secret"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -25,10 +26,11 @@ const (
 	basicAuthJSON     = `"basicAuth": {"username": "Magical", "password": "Girl"}`
 	authorizationJSON = `"authorization": {"type": "Bearer", "credentials": "token"}`
 	oauthJSON         = `"oauth": {"clientID": "id", "clientSecret": "secret", "tokenURL": "https://example.com/token"}`
+	sigV4JSON         = `"sigv4": {"region": "us-east-1", "serviceName": "monitoring"}`
 )
 
 func TestUnmarshalJSONSecretSpecMutuallyExclusiveAuth(t *testing.T) {
-	mutuallyExclusiveErr := fmt.Errorf("basicAuth, authorization and oauth are mutually exclusive, use one of them")
+	mutuallyExclusiveErr := fmt.Errorf("basicAuth, authorization, oauth and sigv4 are mutually exclusive, use one of them")
 
 	testSuite := []struct {
 		title string
@@ -46,6 +48,20 @@ func TestUnmarshalJSONSecretSpecMutuallyExclusiveAuth(t *testing.T) {
 		{
 			title: "only oauth",
 			jason: fmt.Sprintf(`{%s}`, oauthJSON),
+		},
+		{
+			title: "only sigv4",
+			jason: fmt.Sprintf(`{%s}`, sigV4JSON),
+		},
+		{
+			title: "sigv4 and authorization",
+			jason: fmt.Sprintf(`{%s, %s}`, sigV4JSON, authorizationJSON),
+			err:   mutuallyExclusiveErr,
+		},
+		{
+			title: "sigv4 and oauth",
+			jason: fmt.Sprintf(`{%s, %s}`, sigV4JSON, oauthJSON),
+			err:   mutuallyExclusiveErr,
 		},
 		{
 			title: "basicAuth and authorization",
@@ -79,6 +95,14 @@ func TestUnmarshalJSONSecretSpecMutuallyExclusiveAuth(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSecretSpecFilePaths_sigV4(t *testing.T) {
+	spec := &SecretSpec{
+		SigV4:     &secret.SigV4{SecretKeyFile: "/a"},
+		TLSConfig: &secret.TLSConfig{CAFile: "/b"},
+	}
+	assert.Equal(t, []string{"/a", "/b"}, spec.FilePaths())
 }
 
 func TestUnmarshalJSONSecretSpecAuthorizationCredentials(t *testing.T) {

@@ -15,6 +15,9 @@ import "github.com/perses/perses/cue/model/api/v1/secret"
 	// The Oauth configuration for the targets.
 	oauth?: null | secret.#PublicOAuth @go(OAuth,*secret.PublicOAuth)
 
+	// SigV4 configuration to sign the requests sent to the targets with AWS Signature Version 4.
+	sigv4?: null | secret.#PublicSigV4 @go(SigV4,*secret.PublicSigV4)
+
 	// TLSConfig to use to connect to the targets.
 	tlsConfig?: null | secret.#PublicTLSConfig @go(TLSConfig,*secret.PublicTLSConfig)
 }
