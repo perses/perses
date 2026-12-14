@@ -206,6 +206,60 @@ In the PR description:
 - Don't modify the existing benchmarks or their fixtures unless it is required, as the comparison with the base would
   no longer be possible. New benchmarks have no base value: mention them.
 
+### Grafana migration changes
+
+The migration of Grafana dashboards (`/api/migrate` and `percli migrate`) runs the CUE migration scripts of the
+plugins for every panel, query and variable. Its performance has already degraded twice after a release without
+anyone noticing before production use ([#2039](https://github.com/perses/perses/issues/2039),
+[#3962](https://github.com/perses/perses/issues/3962)). A PR that can affect its performance **MUST** include a
+benchmark comparison proving it does not decrease the performance. It concerns changes to:
+
+- `internal/api/plugin/migrate/` and the loading of the migration schemas in `internal/api/plugin/`,
+- upgrades of the `cuelang.org/go` dependency.
+
+The benchmarks are in [migrate_bench_test.go](internal/api/plugin/migrate_bench_test.go). Each iteration decodes a
+dashboard of `internal/api/plugin/migrate/testdata/dashboards` and migrates it, like `/api/migrate` does. The plugins
+are the test plugins of `internal/api/plugin/migrate/testdata/plugins` and frozen copies of the StatChart and
+TimeSeriesChart plugins of `internal/api/plugin/migrate/testdata/bench-plugins`. The migration scripts of the test
+plugins have no comments, so only the official ones can reveal a regression like #3962. They are loaded from a copy in
+a temporary folder, so the benchmarks don't modify the tracked files of `testdata`.
+
+Compare the base of your branch with your branch using
+[benchstat](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat), on the same idle machine. The runs of both versions
+are interleaved to limit the noise, and repeated 6 times, the minimum for benchstat to compute a confidence interval.
+Replace `origin/main` with the branch of perses/perses targeted by your PR (in a shallow clone, run
+`git fetch --unshallow` first):
+
+```bash
+BENCH_DIR=$(mktemp -d)
+git worktree add --detach "$BENCH_DIR/base" "$(git merge-base origin/main HEAD)"
+(cd "$BENCH_DIR/base" && go test -c -o "$BENCH_DIR/base.test" ./internal/api/plugin/)
+go test -c -o "$BENCH_DIR/pr.test" ./internal/api/plugin/
+for i in 1 2 3 4 5 6; do
+  (cd "$BENCH_DIR/base/internal/api/plugin" && "$BENCH_DIR/base.test" -test.run '^$' -test.bench Migrate -test.benchmem >> "$BENCH_DIR/base.txt")
+  (cd internal/api/plugin && "$BENCH_DIR/pr.test" -test.run '^$' -test.bench Migrate -test.benchmem >> "$BENCH_DIR/pr.txt")
+done
+git worktree remove --force "$BENCH_DIR/base"
+go run golang.org/x/perf/cmd/benchstat@latest base="$BENCH_DIR/base.txt" pr="$BENCH_DIR/pr.txt"
+```
+
+The test binaries read the dashboards and plugins through relative paths, so each one must run from
+`internal/api/plugin` of its own tree (the base worktree for the base binary), which is why the base worktree is
+removed only after the loop. Otherwise the base code would be measured with the fixtures of your branch.
+
+It takes about 2 minutes. The final comparison must run all the benchmarks, without fewer runs or a shorter
+`-test.benchtime`, which would make the result meaningless.
+
+In the PR description:
+
+- Paste the full `benchstat` output.
+- Explain and justify every regression reported by `benchstat` (in `sec/op`, `B/op` or `allocs/op`). A `~` means there
+  is no significant difference.
+- If the change adds work to a code path that no benchmark covers, add a benchmark for it in the same PR.
+- Don't modify the existing benchmarks, their list of dashboards or the plugins of `testdata/bench-plugins` unless it
+  is required, as the comparison with the base would no longer be possible. New benchmarks have no base value: mention
+  them.
+
 ## Documentation
 
 Documentation is written in Markdown. To ensure some quality on our documentation, we are running
