@@ -128,10 +128,14 @@ func (d *stubRoleBindingDAO) List(_ *rolebinding.Query) ([]*v1.RoleBinding, erro
 
 type stubGlobalRoleBindingDAO struct {
 	globalrolebinding.DAO
+	list   []*v1.GlobalRoleBinding
+	err    error
+	listed bool
 }
 
 func (d *stubGlobalRoleBindingDAO) List(_ *globalrolebinding.Query) ([]*v1.GlobalRoleBinding, error) {
-	return nil, nil
+	d.listed = true
+	return d.list, d.err
 }
 
 type stubAuthz struct {
@@ -163,14 +167,19 @@ func TestServiceCreateSignUp(t *testing.T) {
 		ctx         echo.Context
 		bindings    []*v1.RoleBinding
 		listErr     error
+		globalBound []*v1.GlobalRoleBinding
+		globalErr   error
 		createErr   error
 		wantErr     error
 		wantListed  bool
+		wantGlobal  bool
 		wantCreated bool
 	}{
-		{name: "anonymous sign-up, free name", authz: true, ctx: newContext(true), wantListed: true, wantCreated: true},
-		{name: "anonymous sign-up, bound name", authz: true, ctx: newContext(true), bindings: bound, wantErr: errNameNotAvailable, wantListed: true},
-		{name: "anonymous sign-up, existing user", authz: true, ctx: newContext(true), createErr: conflict, wantErr: errNameNotAvailable, wantListed: true, wantCreated: true},
+		{name: "anonymous sign-up, free name", authz: true, ctx: newContext(true), wantListed: true, wantGlobal: true, wantCreated: true},
+		{name: "anonymous sign-up, bound name", authz: true, ctx: newContext(true), bindings: bound, wantErr: errNameNotAvailable, wantListed: true, wantGlobal: true},
+		{name: "anonymous sign-up, existing user", authz: true, ctx: newContext(true), createErr: conflict, wantErr: errNameNotAvailable, wantListed: true, wantGlobal: true, wantCreated: true},
+		{name: "anonymous sign-up, name in a GlobalRoleBinding", authz: true, ctx: newContext(true), globalBound: []*v1.GlobalRoleBinding{grb(userSubject("future"))}, wantErr: errNameNotAvailable, wantListed: true, wantGlobal: true},
+		{name: "anonymous sign-up, global listing fails", authz: true, ctx: newContext(true), globalErr: listErr, wantErr: apiInterface.InternalError, wantListed: true, wantGlobal: true},
 		{name: "anonymous sign-up, listing fails", authz: true, ctx: newContext(true), listErr: listErr, wantErr: apiInterface.InternalError, wantListed: true},
 		{name: "authorization disabled", authz: false, ctx: newContext(true), bindings: bound, wantCreated: true},
 		{name: "provisioning (nil context)", authz: true, ctx: nil, bindings: bound, wantCreated: true},
@@ -181,7 +190,8 @@ func TestServiceCreateSignUp(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			userDAO := &stubUserDAO{createErr: test.createErr}
 			rbDAO := &stubRoleBindingDAO{list: test.bindings, err: test.listErr}
-			svc := NewService(userDAO, rbDAO, &stubGlobalRoleBindingDAO{}, stubAuthz{enabled: test.authz})
+			grbDAO := &stubGlobalRoleBindingDAO{list: test.globalBound, err: test.globalErr}
+			svc := NewService(userDAO, rbDAO, grbDAO, stubAuthz{enabled: test.authz})
 			usr := &v1.User{Kind: v1.KindUser, Metadata: *v1.NewMetadata("future")}
 			_, err := svc.Create(test.ctx, usr)
 			if test.wantErr == nil {
@@ -190,6 +200,7 @@ func TestServiceCreateSignUp(t *testing.T) {
 				assert.ErrorIs(t, err, test.wantErr)
 			}
 			assert.Equal(t, test.wantListed, rbDAO.listed, "role bindings listed")
+			assert.Equal(t, test.wantGlobal, grbDAO.listed, "global role bindings listed")
 			assert.Equal(t, test.wantCreated, userDAO.created, "Create called")
 		})
 	}
