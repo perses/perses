@@ -14,6 +14,7 @@
 package cue
 
 import (
+	"fmt"
 	"testing"
 
 	"cuelang.org/go/cue"
@@ -161,20 +162,67 @@ func TestUpgradeIsRequired(t *testing.T) {
 	assert.ErrorContains(t, ctx.CompileBytes(data).Err(), "#B.b: field not allowed")
 }
 
+// TestParseExprKeepsBuiltinPackages checks the imports of the builtin packages, which the exported expression
+// references. #A constrains `a` with strings.MinRunes(2), and #B constrains `b` with a builtin of another file.
 func TestParseExprKeepsBuiltinPackages(t *testing.T) {
-	inst := testInstance(t, "example.com/test", LegacyLanguageVersion, "import \"strings\"\n\n#A: {a: string & strings.MinRunes(2)}\n", nil)
-	upgraded, err := UpgradeInstance(inst)
-	require.NoError(t, err)
-	ctx := cuecontext.New()
-	expr, err := ValueToASTExpr(ctx.BuildInstance(upgraded))
-	require.NoError(t, err)
-	parsed, err := ParseExpr(expr)
-	require.NoError(t, err)
-	v := ctx.BuildExpr(parsed)
-	require.NoError(t, v.Err())
-	a := v.LookupPath(cue.ParsePath("#A"))
-	assert.NoError(t, a.Unify(ctx.CompileString(`{a: "ab"}`)).Validate(cue.Concrete(true)))
-	assert.Error(t, a.Unify(ctx.CompileString(`{a: "a"}`)).Validate(cue.Concrete(true)))
+	const minRunesSource = "import \"strings\"\n\n#A: {a: string & strings.MinRunes(2)}\n"
+	testSuites := []struct {
+		title    string
+		version  string
+		sources  []string
+		validB   string
+		invalidB string
+	}{
+		{
+			title:    "builtin package imported by one file",
+			version:  LegacyLanguageVersion,
+			sources:  []string{minRunesSource + "#B: {b: string & strings.MaxRunes(3)}\n"},
+			validB:   `{b: "abc"}`,
+			invalidB: `{b: "abcd"}`,
+		},
+		{
+			title:    "builtin package imported under another name by each file",
+			version:  LegacyLanguageVersion,
+			sources:  []string{minRunesSource, "import s \"strings\"\n\n#B: {b: string & s.MaxRunes(3)}\n"},
+			validB:   `{b: "abc"}`,
+			invalidB: `{b: "abcd"}`,
+		},
+		{
+			title:    "builtin package imported under another name by each file of the language version of the served schemas",
+			version:  SchemaLanguageVersion,
+			sources:  []string{minRunesSource, "import s \"strings\"\n\n#B: {b: string & s.MaxRunes(3)}\n"},
+			validB:   `{b: "abc"}`,
+			invalidB: `{b: "abcd"}`,
+		},
+		{
+			// the export gives another name to one of the packages
+			title:    "name bound to another builtin package by each file",
+			version:  SchemaLanguageVersion,
+			sources:  []string{"import s \"strings\"\n\n#A: {a: string & s.MinRunes(2)}\n", "import s \"struct\"\n\n#B: {b: s.MaxFields(1)}\n"},
+			validB:   `{b: {x: 1}}`,
+			invalidB: `{b: {x: 1, y: 2}}`,
+		},
+	}
+	for _, test := range testSuites {
+		t.Run(test.title, func(t *testing.T) {
+			inst := testInstanceOfFiles(t, "example.com/test", test.version, test.sources, nil)
+			upgraded, err := UpgradeInstance(inst)
+			require.NoError(t, err)
+			ctx := cuecontext.New()
+			expr, err := ValueToASTExpr(ctx.BuildInstance(upgraded))
+			require.NoError(t, err)
+			parsed, err := ParseExpr(expr)
+			require.NoError(t, err)
+			v := ctx.BuildExpr(parsed)
+			require.NoError(t, v.Err())
+			a := v.LookupPath(cue.ParsePath("#A"))
+			assert.NoError(t, a.Unify(ctx.CompileString(`{a: "ab"}`)).Validate(cue.Concrete(true)))
+			assert.Error(t, a.Unify(ctx.CompileString(`{a: "a"}`)).Validate(cue.Concrete(true)))
+			b := v.LookupPath(cue.ParsePath("#B"))
+			assert.NoError(t, b.Unify(ctx.CompileString(test.validB)).Validate(cue.Concrete(true)))
+			assert.Error(t, b.Unify(ctx.CompileString(test.invalidB)).Validate(cue.Concrete(true)))
+		})
+	}
 }
 
 // servedSchema returns the schema served for the instance, compiled like `cue vet` does. It is composed like the
@@ -201,13 +249,21 @@ func servedSchema(t *testing.T, inst *build.Instance) cue.Value {
 // imports are resolved with the given instances, like the schema of a plugin.
 func testInstance(t *testing.T, dir string, version string, source string, imports map[string]*build.Instance) *build.Instance {
 	t.Helper()
-	f, err := parser.ParseFile(dir+"/schema.cue", source, parser.Version(version), parser.ParseComments)
-	require.NoError(t, err)
+	return testInstanceOfFiles(t, dir, version, []string{source}, imports)
+}
+
+// testInstanceOfFiles is like testInstance, with a file for each source.
+func testInstanceOfFiles(t *testing.T, dir string, version string, sources []string, imports map[string]*build.Instance) *build.Instance {
+	t.Helper()
 	inst := build.NewContext().NewInstance(dir, func(_ token.Pos, path string) *build.Instance {
 		return imports[path]
 	})
 	inst.ModuleFile = &modfile.File{Language: &modfile.Language{Version: version}}
-	require.NoError(t, inst.AddSyntax(f))
+	for i, source := range sources {
+		f, err := parser.ParseFile(fmt.Sprintf("%s/schema%d.cue", dir, i), source, parser.Version(version), parser.ParseComments)
+		require.NoError(t, err)
+		require.NoError(t, inst.AddSyntax(f))
+	}
 	require.NoError(t, inst.Complete())
 	return inst
 }

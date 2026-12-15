@@ -152,15 +152,17 @@ func ParseExpr(expr ast.Expr) (ast.Expr, error) {
 }
 
 // builtinImports returns the imports of the builtin packages referenced by expr.
-// An exported expression references them through identifiers bound to their import, which its source must declare.
+// An exported expression references them through identifiers bound to their import, which its source must declare
+// under the name of each identifier: the files of an instance can import the same package under different names. The
+// export gives a different name to each package, even when the files bind the same name to different packages.
 func builtinImports(expr ast.Expr) []ast.Decl {
 	var imports []ast.Decl
 	imported := map[string]bool{}
 	ast.Walk(expr, func(n ast.Node) bool {
 		if id, ok := n.(*ast.Ident); ok {
-			if spec, ok := id.Node.(*ast.ImportSpec); ok && !imported[spec.Path.Value] {
-				imported[spec.Path.Value] = true
-				imports = append(imports, &ast.ImportDecl{Specs: []*ast.ImportSpec{{Name: spec.Name, Path: spec.Path}}})
+			if spec, ok := id.Node.(*ast.ImportSpec); ok && !imported[id.Name] {
+				imported[id.Name] = true
+				imports = append(imports, &ast.ImportDecl{Specs: []*ast.ImportSpec{{Name: ast.NewIdent(id.Name), Path: spec.Path}}})
 			}
 		}
 		return true
