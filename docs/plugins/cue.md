@@ -2,6 +2,9 @@
 
 Perses comes with validation capabilities based on [CUE](https://cuelang.org/), a powerful validation language that permitted us to move the type constraints out of Golang (static language), which in the end makes it possible to modify at runtime the list of objects that Perses can accept. More concretely, this allows to support new kinds of charts and/or datasources dynamically, in the form of plugins written in CUE.
 
+To understand how these schemas are loaded and used to validate the resources, and which checks remain in Go, see
+[Validation architecture](../validation-architecture.md).
+
 ## Writing plugins
 
 This section explains about the format any plugin should follow to be accepted & registered by Perses at runtime.
