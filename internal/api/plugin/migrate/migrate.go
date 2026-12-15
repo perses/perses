@@ -335,7 +335,7 @@ func buildRepeatVariable(value string, direction string, maxPerRow *int) *dashbo
 }
 
 func (m *completeMigration) migrateGrid(grafanaDashboard *grafana.Dashboard) []dashboard.Layout {
-	var result []dashboard.Layout
+	var gridSpecs []*dashboard.GridLayoutSpec
 	// This is not allowed in Perses to have "orphan" panels (a.k.a panels that don't belong to a group).
 	// Thus we have to create a first grid to gather the eventual orphans found at the beginning of the
 	// Grafana dashboard.
@@ -344,13 +344,9 @@ func (m *completeMigration) migrateGrid(grafanaDashboard *grafana.Dashboard) []d
 			Title: "Panel Group 1", // placeholder value since we don't want an empty string.
 		},
 	}
-	orphansGrid := dashboard.Layout{
-		Kind: dashboard.KindGridLayout,
-		Spec: orphansGridSpec,
-	}
 
-	result = append(result, orphansGrid)
-	// 1-based Grafana row order of each layout of result (0 for the orphans), to dispatch them in the tabs
+	gridSpecs = append(gridSpecs, orphansGridSpec)
+	// 1-based Grafana row order of each grid of gridSpecs (0 for the orphans), to dispatch them in the tabs
 	rowOrders := []int{0}
 	rowOrder := 0
 
@@ -381,10 +377,6 @@ func (m *completeMigration) migrateGrid(grafanaDashboard *grafana.Dashboard) []d
 				},
 				RepeatVariable: panel.Repeat,
 			}
-			grid := dashboard.Layout{
-				Kind: dashboard.KindGridLayout,
-				Spec: gridSpec,
-			}
 			for j, innerPanel := range panel.Panels {
 				item := dashboard.GridItem{
 					Width:  innerPanel.GridPosition.Width,
@@ -402,40 +394,44 @@ func (m *completeMigration) migrateGrid(grafanaDashboard *grafana.Dashboard) []d
 				gridSpec.Items = append(gridSpec.Items, item)
 			}
 			if len(gridSpec.Items) > 0 {
-				result = append(result, grid)
+				gridSpecs = append(gridSpecs, gridSpec)
 				rowOrders = append(rowOrders, rowOrder)
 			}
 		}
 	}
 	if len(orphansGridSpec.Items) == 0 {
 		// Since no orphan panel was found, we can remove the orphans grid
-		result = result[1:]
+		gridSpecs = gridSpecs[1:]
 		rowOrders = rowOrders[1:]
 	}
 	if len(grafanaDashboard.PersesTabs) > 0 {
-		return []dashboard.Layout{migrateTabs(grafanaDashboard.PersesTabs, result, rowOrders)}
+		return []dashboard.Layout{migrateTabs(grafanaDashboard.PersesTabs, gridSpecs, rowOrders)}
+	}
+	result := make([]dashboard.Layout, 0, len(gridSpecs))
+	for _, gridSpec := range gridSpecs {
+		result = append(result, dashboard.Layout{Kind: dashboard.KindGridLayout, Spec: gridSpec})
 	}
 	return result
 }
 
 // migrateTabs puts each panel group in the tab whose row range (from its row to the next tab's row) holds it.
-func migrateTabs(grafanaTabs []v2.Tab, grids []dashboard.Layout, rowOrders []int) dashboard.Layout {
+func migrateTabs(grafanaTabs []v2.Tab, gridSpecs []*dashboard.GridLayoutSpec, rowOrders []int) dashboard.Layout {
 	spec := &dashboard.TabLayoutSpec{Tabs: make([]dashboard.TabItem, 0, len(grafanaTabs))}
 	usedNames := make(map[string]bool, len(grafanaTabs))
 	for i, grafanaTab := range grafanaTabs {
 		name := tabNameFromLabel(grafanaTab.Title, usedNames)
 		usedNames[name] = true
-		tab := dashboard.TabItem{Name: name, Layouts: []dashboard.Layout{}}
+		tab := dashboard.TabItem{Name: name, Layouts: []dashboard.GridLayout{}}
 		if len(grafanaTab.Title) > 0 {
 			tab.Display = &common.Display{Name: grafanaTab.Title}
 		}
 		isLast := i+1 == len(grafanaTabs)
-		for j, grid := range grids {
+		for j, gridSpec := range gridSpecs {
 			// orphans (not expected) go in the first tab, so no panel is lost
 			afterTabStart := i == 0 || rowOrders[j] >= grafanaTab.FirstRow
 			beforeNextTab := isLast || rowOrders[j] < grafanaTabs[i+1].FirstRow
 			if afterTabStart && beforeNextTab {
-				tab.Layouts = append(tab.Layouts, grid)
+				tab.Layouts = append(tab.Layouts, dashboard.GridLayout{Kind: dashboard.KindGridLayout, Spec: *gridSpec})
 			}
 		}
 		spec.Tabs = append(spec.Tabs, tab)

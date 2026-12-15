@@ -27,6 +27,7 @@ import (
 
 	apiCue "github.com/perses/perses/internal/api/cue"
 	v1 "github.com/perses/perses/pkg/model/api/v1"
+	"github.com/perses/spec/go/common"
 	"github.com/perses/spec/go/dashboard"
 	specPlugin "github.com/perses/spec/go/plugin"
 	"github.com/sirupsen/logrus"
@@ -146,6 +147,20 @@ func dashboardToCue(ctx *cue.Context) (cue.Value, error) {
 	return final, nil
 }
 
+// tabLayoutSpecSchema and tabItemSchema mirror dashboard.TabLayoutSpec and dashboard.TabItem for the schema generation.
+// EncodeType encodes a type implementing json.Marshaler as `_`, and dashboard.TabItem does, so the tabs would
+// not be validated. Layouts is a []dashboard.Layout to be restricted to grids like before.
+type tabLayoutSpecSchema struct {
+	Tabs       []tabItemSchema `json:"tabs"`
+	DefaultTab *string         `json:"defaultTab,omitempty"`
+}
+
+type tabItemSchema struct {
+	Name    string             `json:"name"`
+	Display *common.Display    `json:"display,omitempty"`
+	Layouts []dashboard.Layout `json:"layouts"`
+}
+
 // layoutToCueExpr binds each layout kind to its spec, as the Go Layout type declares the spec as `any`.
 func layoutToCueExpr(ctx *cue.Context) (ast.Expr, error) {
 	gridLayoutSpec := ctx.EncodeType(dashboard.GridLayoutSpec{})
@@ -157,7 +172,7 @@ func layoutToCueExpr(ctx *cue.Context) (ast.Expr, error) {
 		return nil, fmt.Errorf("could not build grid layout schema: %w", err)
 	}
 
-	tabLayoutSpec := ctx.EncodeType(dashboard.TabLayoutSpec{})
+	tabLayoutSpec := ctx.EncodeType(tabLayoutSpecSchema{})
 	if err := tabLayoutSpec.Err(); err != nil {
 		return nil, fmt.Errorf("could not build tabs layout spec schema: %w", err)
 	}

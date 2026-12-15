@@ -47,6 +47,12 @@ func gridSpec(t *testing.T, layout dashboardSpec.Layout) dashboardSpec.GridLayou
 	return spec
 }
 
+func tabGridSpec(t *testing.T, layout dashboardSpec.GridLayout) dashboardSpec.GridLayoutSpec {
+	t.Helper()
+	require.Equal(t, dashboardSpec.KindGridLayout, layout.Kind)
+	return layout.Spec
+}
+
 func TestAddTab(t *testing.T) {
 	t.Parallel()
 
@@ -65,20 +71,20 @@ func TestAddTab(t *testing.T) {
 
 	spec := tabsSpec(t, builder)
 	require.Len(t, spec.Tabs, 2)
-	assert.Equal(t, 0, spec.DefaultTab)
+	assert.Nil(t, spec.DefaultTab)
 
 	overview := spec.Tabs[0]
 	assert.Equal(t, "overview", overview.Name)
 	assert.Equal(t, &common.Display{Name: "Overview", Description: "The main metrics"}, overview.Display)
 	require.Len(t, overview.Layouts, 2)
-	assert.Equal(t, "CPU", gridSpec(t, overview.Layouts[0]).Display.Title)
-	assert.Equal(t, "Memory", gridSpec(t, overview.Layouts[1]).Display.Title)
+	assert.Equal(t, "CPU", tabGridSpec(t, overview.Layouts[0]).Display.Title)
+	assert.Equal(t, "Memory", tabGridSpec(t, overview.Layouts[1]).Display.Title)
 
 	details := spec.Tabs[1]
 	assert.Equal(t, "details", details.Name)
 	assert.Nil(t, details.Display)
 	require.Len(t, details.Layouts, 1)
-	assert.Equal(t, "Disk", gridSpec(t, details.Layouts[0]).Display.Title)
+	assert.Equal(t, "Disk", tabGridSpec(t, details.Layouts[0]).Display.Title)
 }
 
 func TestAddTabPanelKeysAreUniqueAcrossTabs(t *testing.T) {
@@ -91,8 +97,8 @@ func TestAddTabPanelKeysAreUniqueAcrossTabs(t *testing.T) {
 	require.NoError(t, err)
 
 	spec := tabsSpec(t, builder)
-	firstItem := gridSpec(t, spec.Tabs[0].Layouts[0]).Items[0]
-	secondItem := gridSpec(t, spec.Tabs[1].Layouts[0]).Items[0]
+	firstItem := tabGridSpec(t, spec.Tabs[0].Layouts[0]).Items[0]
+	secondItem := tabGridSpec(t, spec.Tabs[1].Layouts[0]).Items[0]
 	assert.Equal(t, "#/spec/panels/0_0_0", firstItem.Content.Ref)
 	assert.Equal(t, "#/spec/panels/1_0_0", secondItem.Content.Ref)
 	require.Len(t, builder.Dashboard.Spec.Panels, 2)
@@ -111,7 +117,7 @@ func TestAddTabCustomPanelGroup(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	items := gridSpec(t, tabsSpec(t, builder).Tabs[0].Layouts[0]).Items
+	items := tabGridSpec(t, tabsSpec(t, builder).Tabs[0].Layouts[0]).Items
 	require.Len(t, items, 2)
 	assert.Equal(t, []int{0, 0, 24, 4}, []int{items[0].X, items[0].Y, items[0].Width, items[0].Height})
 	assert.Equal(t, []int{0, 4, 6, 3}, []int{items[1].X, items[1].Y, items[1].Width, items[1].Height})
@@ -132,7 +138,7 @@ func TestDefaultTab(t *testing.T) {
 	} {
 		builder, err := dashboard.New("tabs", options...)
 		require.NoError(t, err)
-		assert.Equal(t, 1, tabsSpec(t, builder).DefaultTab)
+		assert.Equal(t, new("details"), tabsSpec(t, builder).DefaultTab)
 	}
 
 	_, err := dashboard.New("tabs", dashboard.AddTab("overview"), dashboard.DefaultTab("missing"))
@@ -221,7 +227,7 @@ func TestTabsDashboardIsValid(t *testing.T) {
 	decodedSpec, ok := decoded.Spec.Layouts[0].Spec.(*dashboardSpec.TabLayoutSpec)
 	require.True(t, ok)
 	assert.Equal(t, []string{"overview", "empty"}, []string{decodedSpec.Tabs[0].Name, decodedSpec.Tabs[1].Name})
-	assert.Equal(t, 1, decodedSpec.DefaultTab)
+	assert.Equal(t, new("empty"), decodedSpec.DefaultTab)
 }
 
 // withLayouts mimics a decoded dashboard, whose Tabs layout spec is a pointer.
@@ -236,14 +242,14 @@ func TestAddTabToDecodedTabsLayout(t *testing.T) {
 	t.Parallel()
 
 	decoded := dashboardSpec.Layout{Kind: dashboardSpec.KindTabLayout, Spec: &dashboardSpec.TabLayoutSpec{
-		Tabs: []dashboardSpec.TabItem{{Name: "overview", Layouts: []dashboardSpec.Layout{}}},
+		Tabs: []dashboardSpec.TabItem{{Name: "overview", Layouts: []dashboardSpec.GridLayout{}}},
 	}}
 	builder, err := dashboard.New("tabs", withLayouts(decoded), dashboard.AddTab("details"), dashboard.DefaultTab("details"))
 	require.NoError(t, err)
 
 	spec := tabsSpec(t, builder)
 	assert.Equal(t, []string{"overview", "details"}, []string{spec.Tabs[0].Name, spec.Tabs[1].Name})
-	assert.Equal(t, 1, spec.DefaultTab)
+	assert.Equal(t, new("details"), spec.DefaultTab)
 
 	_, err = dashboard.New("tabs", withLayouts(decoded), dashboard.AddTab("overview"))
 	assert.ErrorContains(t, err, `tab "overview" already exists`)

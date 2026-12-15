@@ -15,6 +15,7 @@ package schema
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -22,6 +23,7 @@ import (
 	"cuelang.org/go/cue/cuecontext"
 	"cuelang.org/go/cue/parser"
 	apiCue "github.com/perses/perses/internal/api/cue"
+	"github.com/perses/spec/go/dashboard"
 	specPlugin "github.com/perses/spec/go/plugin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -36,6 +38,18 @@ func TestDashboardToCue(t *testing.T) {
 	assert.True(t, dashDef.Exists(), "expected #Dashboard definition in the result")
 
 	assert.NoError(t, result.Validate(dashboardCueValidationOptions...))
+}
+
+func TestTabSchemaTypesMatchSpec(t *testing.T) {
+	jsonFields := func(typ reflect.Type) []string {
+		var fields []string
+		for field := range typ.Fields() {
+			fields = append(fields, field.Tag.Get("json"))
+		}
+		return fields
+	}
+	assert.Equal(t, jsonFields(reflect.TypeFor[dashboard.TabLayoutSpec]()), jsonFields(reflect.TypeFor[tabLayoutSpecSchema]()))
+	assert.Equal(t, jsonFields(reflect.TypeFor[dashboard.TabItem]()), jsonFields(reflect.TypeFor[tabItemSchema]()))
 }
 
 func TestDashboardToCueServerManagedMetadataIsOptional(t *testing.T) {
@@ -272,7 +286,7 @@ func TestGeneratedDashboardSchemaValidatesDashboards(t *testing.T) {
 		{
 			title: "tabs layout",
 			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {` + panelsField + `, "duration": "1h", "layouts": [
-				{"kind": "Tabs", "spec": {"defaultTab": 1, "tabs": [
+				{"kind": "Tabs", "spec": {"defaultTab": "empty", "tabs": [
 					{"name": "overview", "display": {"name": "Overview", "description": "Main view"}, "layouts": [` + gridLayout + `]},
 					{"name": "empty", "layouts": []}
 				]}}

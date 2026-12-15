@@ -617,7 +617,6 @@ func TestUnmarshalDashboardSetsReferencesInsideTabs(t *testing.T) {
 	assert.NoError(t, json.Unmarshal([]byte(jsonDashboard), &result))
 	tabs, ok := result.Spec.Layouts[0].Spec.(*dashboard.TabLayoutSpec)
 	assert.True(t, ok)
-	grid, ok := tabs.Tabs[0].Layouts[0].Spec.(*dashboard.GridLayoutSpec)
-	assert.True(t, ok)
+	grid := tabs.Tabs[0].Layouts[0].Spec
 	assert.Same(t, result.Spec.Panels["MyPanel"], grid.Items[0].Content.Object)
 }

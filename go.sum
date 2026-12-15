@@ -485,8 +485,8 @@ github.com/pelletier/go-toml/v2 v2.4.3 h1:GTRvJQutkOSftxIFD5xw9aepkYNuPWmVJpffdD
 github.com/pelletier/go-toml/v2 v2.4.3/go.mod h1:2gIqNv+qfxSVS7cM2xJQKtLSTLUE9V8t9Stt+h56mCY=
 github.com/perses/common v0.35.0 h1:aWpKfTKdRoioewSynDA39OFnLIFKOKcrERMiPwreI3U=
 github.com/perses/common v0.35.0/go.mod h1:qvblm9vlJzNIC8bJiQhIiz50R89SzI1qrLSIZFIgXO8=
-github.com/perses/spec v0.4.0-beta.1 h1:o5q1bu7c9IxyUueqgRYAIuhGtb1J6MxEBnMwr+FGP6c=
-github.com/perses/spec v0.4.0-beta.1/go.mod h1:bbTvfdCprae8P4JHknL2VnIkLkTLXqV4stpOlZyxibo=
+github.com/perses/spec v0.4.0-beta.2 h1:drN5/inDKwutEEKTbKWeRHa3GkYqn9P4XhPsG6mGsLI=
+github.com/perses/spec v0.4.0-beta.2/go.mod h1:bbTvfdCprae8P4JHknL2VnIkLkTLXqV4stpOlZyxibo=
 github.com/pierrec/lz4/v4 v4.1.33 h1:GjG1TJ1V4IzKP8L96muuuDNpTwd7D+l2ccXrjAbe014=
 github.com/pierrec/lz4/v4 v4.1.33/go.mod h1:7SE9MC2STkNtL4PIwGhjmyVwvILaGI9/COYQNBhKM/c=
 github.com/pjbgf/sha1cd v0.7.0 h1:ZRNPKHj+gfkLBf0KJv/p1Hmz+7bqCT5o311YX0nq+DA=
