@@ -14,6 +14,7 @@
 package cue
 
 import (
+	"bytes"
 	"fmt"
 
 	"cuelang.org/go/cue/ast"
@@ -22,11 +23,15 @@ import (
 	"cuelang.org/go/cue/parser"
 	"cuelang.org/go/mod/modfile"
 	"cuelang.org/go/tools/fix"
+	"github.com/sirupsen/logrus"
 	"golang.org/x/mod/semver"
 )
 
 // upgradeLabel is the field holding the expression to parse again in the source given to the parser.
 const upgradeLabel = "_upgradedSchema"
+
+// changedMeaningComment starts the comment that fix.File adds where its rewrite changes the meaning of the file.
+var changedMeaningComment = []byte("TODO(cue-fix)")
 
 // UpgradeInstance returns a copy of the instance, and of the instances it imports, with their files rewritten for
 // SchemaLanguageVersion, the way `cue mod upgrade` does: each file is rewritten from its own language version, with its
@@ -76,6 +81,9 @@ func (u *InstanceUpgrader) Upgrade(inst *build.Instance) (*build.Instance, error
 		moduleFile.Language = &modfile.Language{Version: SchemaLanguageVersion}
 		upgraded.ModuleFile = &moduleFile
 	}
+	// The plugins without a CUE module have no module file to set the version their copy is exported for.
+	// SetTargetLanguageVersion is documented by CUE as an internal API that may change without notice: check it when
+	// upgrading CUE. Without it, the tests of plugin/schema for the plugins without a CUE module fail.
 	upgraded.SetTargetLanguageVersion(SchemaLanguageVersion)
 	u.upgraded[inst] = &upgraded
 	return &upgraded, nil
@@ -100,14 +108,18 @@ func upgradeFile(f *ast.File) (*ast.File, error) {
 	// fix.File changes the file it is given: it is given a copy, parsed again for the version of the file
 	fixed, err := parser.ParseFile(f.Filename, src, parser.Version(version), parser.ParseComments)
 	if err != nil {
-		return nil, fmt.Errorf("could not parse the file to upgrade: %w", err)
+		return nil, fmt.Errorf("%s: could not parse the file to upgrade: %w", f.Filename, err)
 	}
-	if src, err = fixFile(fixed, version); err != nil {
+	upgradedSrc, err := fixFile(fixed, version)
+	if err != nil {
 		return nil, fmt.Errorf("%s: %w", f.Filename, err)
 	}
-	upgraded, err := parser.ParseFile(f.Filename, src, parser.Version(SchemaLanguageVersion), parser.ParseComments)
+	if bytes.Count(upgradedSrc, changedMeaningComment) > bytes.Count(src, changedMeaningComment) {
+		logrus.Debugf("%s: the rewrite for the CUE language version %s changed the meaning of the file, where `cue mod upgrade` adds a %s comment: its served schema can differ from the validation of the server", f.Filename, SchemaLanguageVersion, changedMeaningComment)
+	}
+	upgraded, err := parser.ParseFile(f.Filename, upgradedSrc, parser.Version(SchemaLanguageVersion), parser.ParseComments)
 	if err != nil {
-		return nil, fmt.Errorf("could not parse the upgraded file: %w", err)
+		return nil, fmt.Errorf("%s: could not parse the upgraded file: %w", f.Filename, err)
 	}
 	return upgraded, nil
 }

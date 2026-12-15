@@ -15,6 +15,7 @@ package cue
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"cuelang.org/go/cue"
@@ -24,6 +25,8 @@ import (
 	"cuelang.org/go/cue/parser"
 	"cuelang.org/go/cue/token"
 	"cuelang.org/go/mod/modfile"
+	"github.com/sirupsen/logrus"
+	logrustest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -149,6 +152,60 @@ func TestUpgradeInstanceRejectsMoreRecentLanguageVersion(t *testing.T) {
 	inst := testInstance(t, "example.com/test", "v0.99.0", "#A: string\n", nil)
 	_, err := UpgradeInstance(inst)
 	assert.ErrorContains(t, err, "the CUE language version v0.99.0 is more recent than the version of the served schemas "+SchemaLanguageVersion)
+}
+
+// TestUpgradeInstanceLogsTheRewritesChangingTheMeaning checks that the files whose rewrite changes the meaning, where
+// `cue mod upgrade` adds a TODO(cue-fix) comment, are logged: their served schema can differ from the validation of
+// the server.
+func TestUpgradeInstanceLogsTheRewritesChangingTheMeaning(t *testing.T) {
+	testSuites := []struct {
+		title  string
+		source string
+		logged bool
+	}{
+		{
+			title:  "embedding of a comprehension, which closed the enclosing struct when the comprehension fired",
+			source: "#A: [for v in [\"a\"] {v}]\n",
+			logged: true,
+		},
+		{
+			title:  "rewrite keeping the meaning",
+			source: legacySource,
+		},
+		{
+			title:  "file holding a TODO(cue-fix) comment before the rewrite",
+			source: "// TODO(cue-fix): reviewed\n" + legacySource,
+		},
+	}
+	for _, test := range testSuites {
+		t.Run(test.title, func(t *testing.T) {
+			level := logrus.GetLevel()
+			logrus.SetLevel(logrus.DebugLevel)
+			hooks := logrus.StandardLogger().ReplaceHooks(make(logrus.LevelHooks))
+			t.Cleanup(func() {
+				logrus.StandardLogger().ReplaceHooks(hooks)
+				logrus.SetLevel(level)
+			})
+			hook := logrustest.NewLocal(logrus.StandardLogger())
+
+			inst := testInstance(t, "example.com/test", LegacyLanguageVersion, test.source, nil)
+			_, err := UpgradeInstance(inst)
+			require.NoError(t, err)
+
+			var logged []string
+			for _, entry := range hook.AllEntries() {
+				if entry.Level == logrus.DebugLevel && strings.Contains(entry.Message, "changed the meaning") {
+					logged = append(logged, entry.Message)
+				}
+			}
+			if !test.logged {
+				assert.Empty(t, logged)
+				return
+			}
+			require.Len(t, logged, 1)
+			assert.Contains(t, logged[0], "example.com/test/schema0.cue")
+		})
+	}
 }
 
 // TestUpgradeIsRequired checks the reason of UpgradeInstance: exporting a schema for a more recent language version

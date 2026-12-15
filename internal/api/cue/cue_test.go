@@ -70,6 +70,13 @@ func TestCueValueToHTTPDataValidValue(t *testing.T) {
 	assert.Contains(t, string(data), "kind")
 }
 
+// TestSchemaLanguageVersionIsTheLibraryVersion makes the upgrade of the CUE library choose the version of the served
+// schemas: a plugin can declare any language version of the library, and the server can't serve a plugin schema whose
+// version is more recent than SchemaLanguageVersion.
+func TestSchemaLanguageVersionIsTheLibraryVersion(t *testing.T) {
+	assert.Equal(t, cue.LanguageVersion(), SchemaLanguageVersion, "update SchemaLanguageVersion, and the documentation of the served schemas, with the CUE library")
+}
+
 func TestMarshalDeclaresSchemaLanguageVersion(t *testing.T) {
 	// `b` is declared next to #A, opened with `...`, and the alias of #C is in the postfix form: the syntax of the
 	// language v0.18.0, which Marshal must keep.

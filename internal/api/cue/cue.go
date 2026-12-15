@@ -70,7 +70,7 @@ func ValueToASTExpr(v cue.Value) (ast.Expr, error) {
 }
 
 // SchemaLanguageVersion is the CUE language version of the schemas served by Perses. The plugin schemas written for an
-// older version are upgraded to it with UpgradeExpr before they are composed.
+// older version are upgraded to it with UpgradeInstance before they are composed.
 const SchemaLanguageVersion = "v0.18.0"
 
 // LegacyLanguageVersion is the language version of the plugin schemas that don't declare one, and of the schemas served
