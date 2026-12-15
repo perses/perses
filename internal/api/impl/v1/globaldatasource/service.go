@@ -135,6 +135,13 @@ func (s *service) Delete(_ *echo.Context, parameters apiInterface.Parameters) er
 	return s.dao.Delete(parameters.Name)
 }
 
+// DeleteForDiscovery removes a GlobalDatasource created by a discovery cycle.
+// It mirrors the *ForDiscovery pattern (Create/Update) by going straight to the
+// DAO, bypassing the (nil) *echo.Context the HTTP Delete path would carry.
+func (s *service) DeleteForDiscovery(name string) error {
+	return s.dao.Delete(name)
+}
+
 func (s *service) Get(parameters apiInterface.Parameters) (*v1.GlobalDatasource, error) {
 	return s.dao.Get(parameters.Name)
 }

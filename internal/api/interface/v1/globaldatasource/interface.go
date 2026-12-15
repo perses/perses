@@ -86,4 +86,7 @@ type Service interface {
 	// Unlike Update, it preserves the Source field set by the caller rather than
 	// copying it from the stored entity.
 	UpdateForDiscovery(entity *v1.GlobalDatasource, parameters apiInterface.Parameters) (*v1.GlobalDatasource, error)
+	// DeleteForDiscovery removes a GlobalDatasource created by a discovery cycle,
+	// bypassing the (nil) *echo.Context used by the HTTP Delete path.
+	DeleteForDiscovery(name string) error
 }
