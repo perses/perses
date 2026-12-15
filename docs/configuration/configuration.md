@@ -966,10 +966,11 @@ max_timeout: <duration> | default = default_timeout # Optional
 
 ```yaml
 # The name of the discovery config. It uniquely identifies this discovery configuration and is used as the ownership key for datasources managed by it. Must be unique across all discovery entries.
-# WARNING: renaming a discovery entry does not migrate its datasources. The renamed entry skips the datasources owned
-# by the old name, so they are no longer updated, and nothing deletes them. Once every Perses instance runs with the
-# new name, delete them (GET /api/v1/globaldatasources?discovery_name=<old name> lists them): the renamed entry
-# recreates the ones it still discovers at its next refresh.
+# Each discovery owns the datasources it creates and, after a grace period of twice its refresh_interval, deletes the
+# ones it no longer produces. Renaming or removing an entry is handled automatically: a live discovery adopts a matching
+# datasource owned by a now-defunct name (an update, with no availability gap), and datasources left behind by a removed
+# entry are deleted once past the grace period. The grace period absorbs a stale cross-replica read (Perses has no leader
+# election; every replica runs every discovery against the shared database). You no longer need to delete stale datasources by hand.
 name: <string>
 
 # Refresh interval to run the discovery
