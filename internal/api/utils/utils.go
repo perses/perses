@@ -14,6 +14,9 @@
 package utils
 
 import (
+	"net/http"
+	"strings"
+
 	"github.com/labstack/echo/v5"
 	"github.com/perses/perses/pkg/model/api"
 	v1 "github.com/perses/perses/pkg/model/api/v1"
@@ -93,4 +96,12 @@ func GetMetadataProject(metadata api.Metadata) string {
 		return projectMetadata.Project
 	}
 	return ""
+}
+
+// RequestMediaType returns the media type of the request body, without its parameters and in lowercase: for example
+// "application/json" for "Application/JSON; charset=utf-8". echo chooses the decoder of the body from the media type
+// alone, so the parameters must never be used to decide how a body is read.
+func RequestMediaType(req *http.Request) string {
+	mediaType, _, _ := strings.Cut(req.Header.Get(echo.HeaderContentType), ";")
+	return strings.ToLower(strings.TrimSpace(mediaType))
 }
