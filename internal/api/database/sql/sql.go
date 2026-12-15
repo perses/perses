@@ -17,11 +17,14 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"time"
 
+	"github.com/go-sql-driver/mysql"
 	"github.com/huandu/go-sqlbuilder"
+	"github.com/jackc/pgx/v5/pgconn"
 	databaseModel "github.com/perses/perses/internal/api/database/model"
 	modelAPI "github.com/perses/perses/pkg/model/api"
 	modelV1 "github.com/perses/perses/pkg/model/api/v1"
@@ -87,6 +90,29 @@ func getTableName(kind modelV1.Kind) (string, error) {
 	default:
 		return "", fmt.Errorf("%q has no associated table", kind)
 	}
+}
+
+// mysqlErrDuplicateEntry is the MySQL/MariaDB error number for a duplicate
+// key (ER_DUP_ENTRY). pgErrUniqueViolation is the PostgreSQL SQLSTATE for a
+// unique_violation. The SQL backend runs on either driver.
+const (
+	mysqlErrDuplicateEntry = 1062
+	pgErrUniqueViolation   = "23505"
+)
+
+// isDuplicateKeyError reports whether err is a driver-level duplicate/unique
+// key violation, for either the MySQL or the PostgreSQL backend. It lets Create
+// translate a lost insert race into a conflict rather than a raw DB error.
+func isDuplicateKeyError(err error) bool {
+	var mysqlErr *mysql.MySQLError
+	if errors.As(err, &mysqlErr) {
+		return mysqlErr.Number == mysqlErrDuplicateEntry
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return pgErr.Code == pgErrUniqueViolation
+	}
+	return false
 }
 
 func generateID(metadata modelAPI.Metadata) (string, error) {
@@ -229,9 +255,25 @@ func (d *DAO) Create(entity modelAPI.Entity) error {
 
 	createQuery, createErr := d.DB.Query(sqlQuery, args...)
 	if createErr != nil {
-		return createErr
+		return translateCreateError(createErr, id)
 	}
 	return createQuery.Close()
+}
+
+// translateCreateError turns a raw INSERT failure into the error the rest of the
+// stack expects. The exists()-then-INSERT path in Create has a
+// time-of-check/time-of-use window: between the existence check and this insert,
+// another replica (Perses has no leader election) may insert the same row. The
+// primary key on colID rejects the racing duplicate, and that raw driver error
+// must be translated into a *bare* *databaseModel.Error{ErrorCodeConflict} so
+// IsKeyConflict — which uses a direct err.(*Error) type assertion — recognizes
+// it. Wrapping with fmt.Errorf("...%w") would silently defeat that branch, so
+// this helper must return the bare error; a test asserts exactly that.
+func translateCreateError(createErr error, id string) error {
+	if isDuplicateKeyError(createErr) {
+		return &databaseModel.Error{Key: id, Code: databaseModel.ErrorCodeConflict}
+	}
+	return createErr
 }
 
 func (d *DAO) Upsert(entity modelAPI.Entity) error {
