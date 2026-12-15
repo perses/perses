@@ -1,0 +1,154 @@
+// Copyright The Perses Authors
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package discovery
+
+import (
+	"context"
+	"fmt"
+	"testing"
+	"time"
+
+	databaseModel "github.com/perses/perses/internal/api/database/model"
+	"github.com/perses/perses/internal/api/discovery/service"
+	apiInterface "github.com/perses/perses/internal/api/interface"
+	v1 "github.com/perses/perses/pkg/model/api/v1"
+	datasourceSpec "github.com/perses/spec/go/datasource"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+type fakeClock struct{ now time.Time }
+
+func (c *fakeClock) Now() time.Time { return c.now }
+
+// fakeService is a minimal in-memory service.DiscoveryBackend for the reconciler.
+// orphanReconciler only calls List and DeleteForDiscovery; the remaining methods
+// satisfy the interface but are never invoked by the reconciler.
+type fakeService struct {
+	store   map[string]*v1.GlobalDatasource
+	deletes []string
+}
+
+var _ service.DiscoveryBackend = &fakeService{}
+
+func newFakeService(initial ...*v1.GlobalDatasource) *fakeService {
+	store := make(map[string]*v1.GlobalDatasource)
+	for _, ds := range initial {
+		store[ds.Metadata.Name] = ds
+	}
+	return &fakeService{store: store}
+}
+
+func (f *fakeService) List(discoveryName string) ([]*v1.GlobalDatasource, error) {
+	var out []*v1.GlobalDatasource
+	for _, ds := range f.store {
+		disc := ds.Source.GetDiscovery()
+		if discoveryName == "" || (disc != nil && disc.Name == discoveryName) {
+			out = append(out, ds)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeService) DeleteForDiscovery(name string) error {
+	f.deletes = append(f.deletes, name)
+	if _, ok := f.store[name]; !ok {
+		return &databaseModel.Error{Code: databaseModel.ErrorCodeNotFound, Key: name}
+	}
+	delete(f.store, name)
+	return nil
+}
+
+func (f *fakeService) Get(p apiInterface.Parameters) (*v1.GlobalDatasource, error) {
+	return nil, fmt.Errorf("not implemented")
+}
+func (f *fakeService) CreateForDiscovery(_ *v1.GlobalDatasource) (*v1.GlobalDatasource, error) {
+	return nil, fmt.Errorf("not implemented")
+}
+func (f *fakeService) UpdateForDiscovery(_ *v1.GlobalDatasource, _ apiInterface.Parameters) (*v1.GlobalDatasource, error) {
+	return nil, fmt.Errorf("not implemented")
+}
+
+func ownedAt(name, discoveryName string, lastSeen time.Time) *v1.GlobalDatasource {
+	return &v1.GlobalDatasource{
+		Kind:     v1.KindGlobalDatasource,
+		Metadata: v1.Metadata{Name: name},
+		Source: &v1.Source{
+			Discovery: &v1.DiscoverySource{Name: discoveryName, Type: v1.DiscoveryTypeKubernetes, LastSeen: lastSeen},
+		},
+		Spec: datasourceSpec.Spec{},
+	}
+}
+
+func nilSource(name string) *v1.GlobalDatasource {
+	return &v1.GlobalDatasource{Kind: v1.KindGlobalDatasource, Metadata: v1.Metadata{Name: name}, Spec: datasourceSpec.Spec{}}
+}
+
+// #11 — The reconciler deletes an orphan (owner not in the active set) once past
+// grace, keeps a zero-lastSeen orphan, keeps an orphan still within grace, and
+// never touches a live-owned or a nil-source datasource.
+func TestOrphanReconciler_Execute(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0).UTC()
+	grace := 10 * time.Minute
+
+	fake := newFakeService(
+		// owner "gone" is NOT in the active set.
+		ownedAt("ds-orphan-stale", "gone", now.Add(-2*grace)), // past grace → delete
+		ownedAt("ds-orphan-fresh", "gone", now.Add(-grace/2)), // within grace → keep
+		ownedAt("ds-orphan-zero", "gone", time.Time{}),        // zero lastSeen → keep
+		// owner "live" IS in the active set → reconciler leaves it to the ApplyService.
+		ownedAt("ds-live", "live", now.Add(-2*grace)),
+		// no discovery source → never touched.
+		nilSource("ds-manual"),
+	)
+	active := map[string]struct{}{"live": {}}
+	r := newOrphanReconciler(fake, active, grace, &fakeClock{now: now})
+
+	require.NoError(t, r.Execute(context.Background(), func() {}))
+
+	assert.Equal(t, []string{"ds-orphan-stale"}, fake.deletes, "only the stale orphan past grace is deleted")
+	assert.NotContains(t, fake.store, "ds-orphan-stale")
+	assert.Contains(t, fake.store, "ds-orphan-fresh", "orphan within grace kept")
+	assert.Contains(t, fake.store, "ds-orphan-zero", "zero-lastSeen orphan kept")
+	assert.Contains(t, fake.store, "ds-live", "live-owned datasource untouched")
+	assert.Contains(t, fake.store, "ds-manual", "nil-source datasource untouched")
+}
+
+// A racing replica that already deleted the orphan makes DeleteForDiscovery
+// return NotFound; the reconciler must swallow it (no error).
+func TestOrphanReconciler_ToleratesNotFound(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0).UTC()
+	grace := 10 * time.Minute
+	fake := newFakeService(ownedAt("ds-orphan", "gone", now.Add(-2*grace)))
+	racing := &notFoundService{fakeService: fake}
+	r := newOrphanReconciler(racing, map[string]struct{}{}, grace, &fakeClock{now: now})
+	require.NoError(t, r.Execute(context.Background(), func() {}))
+}
+
+type notFoundService struct {
+	*fakeService
+}
+
+func (f *notFoundService) DeleteForDiscovery(name string) error {
+	return &databaseModel.Error{Code: databaseModel.ErrorCodeNotFound, Key: name}
+}
+
+func TestOrphanReconciler_StopsOnCanceledContext(t *testing.T) {
+	fake := newFakeService(ownedAt("ds-orphan", "gone", time.Unix(1, 0)))
+	r := newOrphanReconciler(fake, map[string]struct{}{}, time.Minute, &fakeClock{now: time.Unix(1_700_000_000, 0)})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	require.ErrorIs(t, r.Execute(ctx, func() {}), context.Canceled)
+	assert.Empty(t, fake.deletes)
+}
