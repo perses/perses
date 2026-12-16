@@ -247,6 +247,75 @@ func TestUnmarshalFolderError(t *testing.T) {
 `,
 			err: fmt.Errorf("sub-folder \"dup\" is defined multiple times under \"b/x\" in the folder \"test\""),
 		},
+		{
+			title: "sub-folder named dot",
+			jason: `
+{
+  "kind": "Folder",
+  "metadata": {
+    "name": "test",
+    "project": "perses"
+  },
+  "spec": {
+    "items": [
+      {
+        "kind": "Folder",
+        "name": "."
+      }
+    ]
+  }
+}
+`,
+			err: fmt.Errorf("sub-folder name \".\" is not allowed"),
+		},
+		{
+			title: "sub-folder named double dot",
+			jason: `
+{
+  "kind": "Folder",
+  "metadata": {
+    "name": "test",
+    "project": "perses"
+  },
+  "spec": {
+    "items": [
+      {
+        "kind": "Folder",
+        "name": ".."
+      }
+    ]
+  }
+}
+`,
+			err: fmt.Errorf("sub-folder name \"..\" is not allowed"),
+		},
+		{
+			title: "nested sub-folder named double dot",
+			jason: `
+{
+  "kind": "Folder",
+  "metadata": {
+    "name": "test",
+    "project": "perses"
+  },
+  "spec": {
+    "items": [
+      {
+        "kind": "Folder",
+        "name": "parent",
+        "items": [
+          {
+            "kind": "Folder",
+            "name": ".."
+          }
+        ]
+      }
+    ]
+  }
+}
+`,
+			err: fmt.Errorf("sub-folder name \"..\" is not allowed"),
+		},
 	}
 	for _, test := range testSuite {
 		t.Run(test.title, func(t *testing.T) {
@@ -524,6 +593,46 @@ func TestUnmarshalFolderSuccess(t *testing.T) {
 				Spec: FolderSpec{
 					Items: []FolderItem{
 						{Kind: KindDashboard, Name: "myDashboard"},
+					},
+				},
+			},
+		},
+		{
+			title: "dot segments are allowed in dashboard names and in longer sub-folder names",
+			jason: `
+{
+  "kind": "Folder",
+  "metadata": {
+    "name": "test",
+    "project": "perses"
+  },
+  "spec": {
+    "items": [
+      {
+        "kind": "Dashboard",
+        "name": ".."
+      },
+      {
+        "kind": "Folder",
+        "name": "...",
+        "items": [
+          {
+            "kind": "Folder",
+            "name": "v1.2"
+          }
+        ]
+      }
+    ]
+  }
+}
+`,
+			expected: Folder{
+				Kind:     KindFolder,
+				Metadata: ProjectMetadata{Metadata: Metadata{Name: "test"}, ProjectMetadataWrapper: ProjectMetadataWrapper{Project: "perses"}},
+				Spec: FolderSpec{
+					Items: []FolderItem{
+						{Kind: KindDashboard, Name: ".."},
+						{Kind: KindFolder, Name: "...", Items: []FolderItem{{Kind: KindFolder, Name: "v1.2"}}},
 					},
 				},
 			},

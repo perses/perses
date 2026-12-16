@@ -526,7 +526,8 @@ func (w *watcher) isCueDashboardFile(file string) bool {
 		return false
 	}
 
-	parsed, err := cueparser.ParseFile(file, content)
+	// Only the imports are parsed: the syntax of the rest of the file depends on the language version of its module.
+	parsed, err := cueparser.ParseFile(file, content, cueparser.ImportsOnly)
 	if err != nil {
 		return false
 	}
@@ -648,8 +649,8 @@ func (w *watcher) parseCueImports(filePath string) []string {
 		return nil
 	}
 
-	// Parse the CUE file using the official parser
-	file, err := cueparser.ParseFile(filePath, content)
+	// Only the imports are parsed: the syntax of the rest of the file depends on the language version of its module.
+	file, err := cueparser.ParseFile(filePath, content, cueparser.ImportsOnly)
 	if err != nil {
 		return nil
 	}

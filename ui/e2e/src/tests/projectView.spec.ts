@@ -157,4 +157,24 @@ test.describe('ProjectView', () => {
 
     await expect(projectPage.datasourceList).toContainText('my_ds');
   });
+
+  test('can navigate to a folder from the dashboards tab', async ({ page }) => {
+    const projectPage = new AppProjectPage(page);
+    await projectPage.goto('testing');
+
+    await projectPage.dashboardRow('TagFilter Folder').getByRole('link', { name: 'TagFilter Folder' }).click();
+
+    await expect(page).toHaveURL('/projects/testing/folders/tagfilter-folder');
+    await expect(page.getByRole('heading', { name: 'TagFilter Folder' })).toBeVisible();
+
+    const dashboardLink = page
+      .getByRole('list', { name: 'Folder contents' })
+      .getByRole('link', { name: 'TagFilter Jupiter', exact: true });
+
+    await expect(dashboardLink).toBeVisible();
+    await dashboardLink.click();
+
+    await expect(page).toHaveURL('/projects/testing/dashboards/tagfilter-jupiter');
+    await expect(page.getByTestId('dashboard-toolbar')).toBeVisible();
+  });
 });

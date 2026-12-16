@@ -45,8 +45,6 @@ displayName: <string>
 # wildcards, queries, multipaths, pipes, including escaped ones, modifiers other than `@dig`, a `@dig` argument starting
 # with `{`, `[` or `"`, numbers with leading zeros, such as `metadata.tags.01`, and escaped dots followed by `[`, `{`
 # or `@`.
-# It is not set either when the value has been found inside a string, which gjson does for some keys:
-# for example, `@dig:0` finds `1` in the string `"[1]"`.
 [ path: <list of string> ]
 
 # The position of the characters matching the query in the matching value.

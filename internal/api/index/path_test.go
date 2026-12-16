@@ -191,18 +191,18 @@ func TestExtractFields(t *testing.T) {
 			expectedPaths: nil,
 		},
 		{
-			// gjson searches the key in each value found by @dig, as in a new document, so it finds 42 in the string
-			// "[42]", whose path can't be represented.
-			title:         "dig finding a value in a string",
+			// gjson searches the key in each value found by @dig, as in a new document, but it doesn't select anything
+			// in a scalar, so it doesn't find 42 in the string "[42]".
+			title:         "dig not searching in a string",
 			key:           "spec.variables.0.spec.@dig:0",
-			expectedPaths: [][]string{nil},
+			expectedPaths: nil,
 		},
 		{
-			// gjson evaluates the rest of the key on each item, as on a new document, so it finds [2] in the string
-			// "[1, [2]]".
-			title:         "array item finding a value in a string",
+			// gjson evaluates the rest of the key on each item, as on a new document, but it doesn't select anything in
+			// a scalar, so it doesn't find [2] in the string "[1, [2]]".
+			title:         "array item not searching in a string",
 			key:           "spec.variables.1.spec.values.#.1",
-			expectedPaths: [][]string{nil},
+			expectedPaths: nil,
 		},
 		{
 			title:         "# key of an object",

@@ -43,8 +43,7 @@ const (
 
 type keyStep struct {
 	kind keyStepKind
-	// key is the rest of the key from this step, as written, used to get the values with gjson when their path can't be
-	// determined (see fieldsBuilder.extractFields).
+	// key is the rest of the key from this step, as written, from which the components of a fieldStep are sliced.
 	key string
 	// raw is the components of a fieldStep as written in the key, used to get the value with gjson.
 	raw string
@@ -283,22 +282,19 @@ func (b *fieldsBuilder) extractKeyFields(raw rawDocument, key uint32, k indexedK
 	case k.steps[0].kind == fieldStep:
 		// The components of the first step are the prefix of the key. Unlike gjson.ParseBytes, gjson.GetBytes copies
 		// only the value they select, not the whole document.
-		b.extractFields(gjson.GetBytes(raw, k.steps[0].raw), k.steps[1:], b.path[:0], false)
+		b.extractFields(gjson.GetBytes(raw, k.steps[0].raw), k.steps[1:], b.path[:0])
 	default:
 		// The key starts with # or @dig, so the whole document is walked.
-		b.extractFields(gjson.ParseBytes(raw), k.steps, b.path[:0], true)
+		b.extractFields(gjson.ParseBytes(raw), k.steps, b.path[:0])
 	}
 }
 
 // extractFields appends the scalar values selected by the steps in the given value, with their path.
-// isRoot is set when gjson evaluates the steps on the value as on a new document, which it does for the document, for
-// each item of an array selected by #, and for each value @dig searches its key in. Then, when the value is a scalar,
-// gjson evaluates the steps on the first array or object it finds in it, even inside a string, e.g. the key 0 selects
-// 1 in "[1]": as the location of such a value can't be represented, it is appended without its path. Otherwise, gjson
-// doesn't select anything in a scalar.
+// gjson doesn't select anything in a scalar, even when it is the document on which it evaluates the steps, like each
+// item of an array selected by # and each value @dig searches its key in: e.g. the key 0 selects nothing in "[1]".
 // The path is used as a stack: the recursive calls share its backing array, which is safe as it is copied in the
 // data when a field is appended.
-func (b *fieldsBuilder) extractFields(value gjson.Result, steps []keyStep, path []string, isRoot bool) {
+func (b *fieldsBuilder) extractFields(value gjson.Result, steps []keyStep, path []string) {
 	if b.tooLarge || !value.Exists() {
 		return
 	}
@@ -310,29 +306,26 @@ func (b *fieldsBuilder) extractFields(value gjson.Result, steps []keyStep, path 
 	if step.kind == digStep {
 		// Same as the gjson @dig modifier: the key is searched in the value, then in each of its children, recursively,
 		// each of them being a new document.
-		b.extractFields(value, step.dig, path, true)
+		b.extractFields(value, step.dig, path)
 		forEachChild(value, func(name string, child gjson.Result) {
-			b.extractFields(child, steps, append(path, name), true)
+			b.extractFields(child, steps, append(path, name))
 		})
 		return
 	}
 	isArray := value.IsArray()
 	if !isArray && !value.IsObject() {
-		if isRoot {
-			b.recursiveDeepExtractFields([]gjson.Result{value.Get(step.key)})
-		}
 		return
 	}
 	switch {
 	case step.kind == fieldStep:
-		b.extractFields(value.Get(step.raw), steps[1:], append(path, step.names...), false)
+		b.extractFields(value.Get(step.raw), steps[1:], append(path, step.names...))
 	case isArray:
 		forEachChild(value, func(name string, child gjson.Result) {
-			b.extractFields(child, steps[1:], append(path, name), true)
+			b.extractFields(child, steps[1:], append(path, name))
 		})
 	default:
 		// On an object, gjson selects the value of the "#" key.
-		b.extractFields(value.Get("#"), steps[1:], append(path, "#"), false)
+		b.extractFields(value.Get("#"), steps[1:], append(path, "#"))
 	}
 }
 

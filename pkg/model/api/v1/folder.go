@@ -69,6 +69,11 @@ func (f *FolderItem) validate() error {
 	if len(f.Name) == 0 {
 		return fmt.Errorf("name is required")
 	}
+	// Browsers normalize the "." and ".." path segments, even when URL-encoded, so a sub-folder with such a name
+	// can't be reached through its URL.
+	if f.Kind == KindFolder && (f.Name == "." || f.Name == "..") {
+		return fmt.Errorf("sub-folder name %q is not allowed", f.Name)
+	}
 	if f.Kind == KindDashboard && len(f.Items) > 0 {
 		return fmt.Errorf("when kind is equal to %q, then items must be empty", KindDashboard)
 	}
