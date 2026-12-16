@@ -21,8 +21,12 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/perses/perses/internal/api/authorization"
 	"github.com/perses/perses/internal/api/crypto"
+	databaseModel "github.com/perses/perses/internal/api/database/model"
 	apiInterface "github.com/perses/perses/internal/api/interface"
+	"github.com/perses/perses/internal/api/interface/v1/globalrolebinding"
+	"github.com/perses/perses/internal/api/interface/v1/rolebinding"
 	"github.com/perses/perses/internal/api/interface/v1/user"
+	"github.com/perses/perses/internal/api/utils"
 	"github.com/perses/perses/pkg/model/api"
 	v1 "github.com/perses/perses/pkg/model/api/v1"
 	"github.com/sirupsen/logrus"
@@ -30,26 +34,32 @@ import (
 
 type service struct {
 	user.Service
-	dao   user.DAO
-	authz authorization.Authorization
+	dao                  user.DAO
+	roleBindingDAO       rolebinding.DAO
+	globalRoleBindingDAO globalrolebinding.DAO
+	authz                authorization.Authorization
 }
 
-func NewService(dao user.DAO, authz authorization.Authorization) user.Service {
+func NewService(dao user.DAO, roleBindingDAO rolebinding.DAO, globalRoleBindingDAO globalrolebinding.DAO, authz authorization.Authorization) user.Service {
 	return &service{
-		dao:   dao,
-		authz: authz,
+		dao:                  dao,
+		roleBindingDAO:       roleBindingDAO,
+		globalRoleBindingDAO: globalRoleBindingDAO,
+		authz:                authz,
 	}
 }
 
-func (s *service) Create(_ echo.Context, entity *v1.User) (*v1.PublicUser, error) {
+func (s *service) Create(ctx echo.Context, entity *v1.User) (*v1.PublicUser, error) {
 	copyEntity, err := deep.Copy(entity)
 	if err != nil {
 		return nil, fmt.Errorf("failed to copy entity: %w", err)
 	}
-	return s.create(copyEntity)
+	// An anonymous call can only come from the sign-up, and only matters when the authorization is enabled.
+	isSignUp := ctx != nil && utils.IsAnonymous(ctx) && s.authz.IsEnabled()
+	return s.create(copyEntity, isSignUp)
 }
 
-func (s *service) create(entity *v1.User) (*v1.PublicUser, error) {
+func (s *service) create(entity *v1.User, isSignUp bool) (*v1.PublicUser, error) {
 	// Update the time contains in the entity
 	entity.Metadata.CreateNow()
 	// resolve the password: either hash a plaintext password or accept a pre-computed bcrypt hash
@@ -60,7 +70,18 @@ func (s *service) create(entity *v1.User) (*v1.PublicUser, error) {
 	// save the hash in the password field and clear the passwordHash field
 	entity.Spec.NativeProvider.Password = hashedPassword
 	entity.Spec.NativeProvider.PasswordHash = ""
+	// The check comes after the hash of the password, so refusing a bound name takes about as long as refusing an existing
+	// user.
+	if isSignUp {
+		if checkErr := s.checkNameAvailable(entity.Metadata.Name); checkErr != nil {
+			return nil, checkErr
+		}
+	}
 	if createErr := s.dao.Create(entity); createErr != nil {
+		if isSignUp && databaseModel.IsKeyConflict(createErr) {
+			logrus.Debugf("sign-up of %q refused: user already exists", entity.Metadata.Name)
+			return nil, errNameNotAvailable
+		}
 		return nil, createErr
 	}
 	// Refreshing RBAC cache as the user's associated role may be updated, which can add or remove permissions.

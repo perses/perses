@@ -20,6 +20,44 @@ internet-exposed deployment you should set `security.enable_auth: true` and
 configure an authentication provider (e.g.
 `security.authentication.providers.enable_native: true`).
 
+## Sign-up and role bindings
+
+The sign-up lets anyone who can reach Perses create a native user (with a
+password) from the sign-up page, and choose its name. When the authentication
+is enabled, the sign-up exists only with the native provider, and
+`security.authentication.disable_sign_up: true` removes it. OAuth and OIDC
+users don't go through the sign-up: they are created at their first login,
+whatever the value of `disable_sign_up`.
+
+Role bindings refer to users by name. A binding can name a user who doesn't
+exist yet, for example a user who will log in through an OAuth or OIDC provider
+for the first time, and the bindings of a deleted user stay in place. So that
+nobody gets these roles by signing up with that name, the sign-up is refused
+when a `RoleBinding` or a `GlobalRoleBinding` names the user.
+
+This doesn't protect a binding created **after** someone signed up with the
+name, including a binding you delete and create again to change its role: the
+binding grants the role to that account, whoever created it. If the
+name was meant for an OAuth/OIDC user, this user can't log in anymore either,
+because the name already belongs to an account with a password. Therefore:
+
+- When you enable the native provider together with an OAuth or OIDC provider,
+  set `disable_sign_up: true`. The OAuth and OIDC users are still created at
+  their first login, and the native users are created through the
+  [provisioning](./configuration/provisioning.md).
+- With sign-up enabled, check that the account is the one you expect before
+  binding a role to it.
+
+While the sign-up is enabled, the API refuses to create a user that a binding
+already names, even for an administrator. Create a native user before binding a
+role to them, or create them through the
+[provisioning](./configuration/provisioning.md).
+
+Deleting a user doesn't remove them from the role bindings. The name stays
+unavailable for sign-up, but anyone who logs in with this name through an OAuth
+or OIDC provider gets the roles of these bindings: the check only covers the
+sign-up. So when you delete a user, also remove them from the bindings.
+
 ## Datasource proxy
 
 The datasource proxy forwards requests to the datasource's configured URL. A few

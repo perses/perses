@@ -32,7 +32,7 @@ func withClient(t *testing.T, testFunc func(v1.ClientInterface, dependency.Persi
 	defer server.Close()
 	persesClient := createClient(t, server)
 	entities := testFunc(persesClient, dependencyManager.Persistence())
-	e2eframework.ClearAllKeys(t, dependencyManager.Persistence().GetPersesDAO(), entities...)
+	e2eframework.ClearEntities(t, dependencyManager.Persistence(), entities...)
 
 }
 

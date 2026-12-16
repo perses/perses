@@ -58,6 +58,10 @@ permissions within a specific project whereas a `GlobalRoleBinding` grants that 
 A `RoleBinding` may reference any `Role` in the same project. Similarly, a `GlobalRoleBinding` can reference any
 `GlobalRole`.
 
+A binding refers to users by name and can name a user who doesn't exist yet, for example a user who will log in
+through an OAuth or OIDC provider for the first time. While a binding names a user, nobody can sign up with this name:
+see [Sign-up and role bindings](../security.md#sign-up-and-role-bindings).
+
 ### RoleBinding example
 
 Here is an example of a `RoleBinding` that grants the "dashboard-editor" `Role` to the user "jane" within the

@@ -295,6 +295,7 @@ type AuthenticationConfig struct {
 	RefreshTokenTTL common.Duration `json:"refresh_token_ttl,omitempty" yaml:"refresh_token_ttl,omitempty"`
 	// DisableSignUp deactivates the Sign-up page in the UI.
 	// It also disables the endpoint that gives the possibility to create a user.
+	// It is forced to true when the authentication is enabled without the native provider.
 	DisableSignUp bool `json:"disable_sign_up" yaml:"disable_sign_up"`
 	// Providers configure the different authentication providers
 	Providers AuthenticationProviders `json:"providers" yaml:"providers"`
