@@ -56,8 +56,8 @@ if len(#input) > 0 {
 				}
 				layouts: [for group in #groups[tabIndex] {group.layout}]
 			}]
-			if len(#defaultTabIndexes) > 0 {
-				defaultTab: #defaultTabIndexes[0]
+			if #defaultTab != _|_ {
+				defaultTab: #defaultTab
 			}
 		}
 	}

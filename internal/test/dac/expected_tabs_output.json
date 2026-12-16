@@ -9,9 +9,27 @@
   },
   "spec": {
     "panels": {
-      "0_0_0": {"kind": "Panel", "spec": {"display": {"name": "cpu"}, "plugin": {"kind": "Markdown", "spec": {"text": "cpu"}}}},
-      "0_0_1": {"kind": "Panel", "spec": {"display": {"name": "memory"}, "plugin": {"kind": "Markdown", "spec": {"text": "memory"}}}},
-      "1_0_0": {"kind": "Panel", "spec": {"display": {"name": "disk"}, "plugin": {"kind": "Markdown", "spec": {"text": "disk"}}}}
+      "0_0_0": {
+        "kind": "Panel",
+        "spec": {
+          "display": { "name": "cpu" },
+          "plugin": { "kind": "Markdown", "spec": { "text": "cpu" } }
+        }
+      },
+      "0_0_1": {
+        "kind": "Panel",
+        "spec": {
+          "display": { "name": "memory" },
+          "plugin": { "kind": "Markdown", "spec": { "text": "memory" } }
+        }
+      },
+      "1_0_0": {
+        "kind": "Panel",
+        "spec": {
+          "display": { "name": "disk" },
+          "plugin": { "kind": "Markdown", "spec": { "text": "disk" } }
+        }
+      }
     },
     "layouts": [
       {
@@ -20,19 +38,34 @@
           "tabs": [
             {
               "name": "overview",
-              "display": {"name": "Overview"},
+              "display": { "name": "Overview" },
               "layouts": [
                 {
                   "kind": "Grid",
                   "spec": {
-                    "display": {"title": "CPU"},
+                    "display": { "title": "CPU" },
                     "items": [
-                      {"x": 0, "y": 0, "width": 12, "height": 8, "content": {"$ref": "#/spec/panels/0_0_0"}},
-                      {"x": 12, "y": 0, "width": 12, "height": 8, "content": {"$ref": "#/spec/panels/0_0_1"}}
+                      {
+                        "x": 0,
+                        "y": 0,
+                        "width": 12,
+                        "height": 8,
+                        "content": { "$ref": "#/spec/panels/0_0_0" }
+                      },
+                      {
+                        "x": 12,
+                        "y": 0,
+                        "width": 12,
+                        "height": 8,
+                        "content": { "$ref": "#/spec/panels/0_0_1" }
+                      }
                     ]
                   }
                 },
-                {"kind": "Grid", "spec": {"display": {"title": "Empty"}, "items": []}}
+                {
+                  "kind": "Grid",
+                  "spec": { "display": { "title": "Empty" }, "items": [] }
+                }
               ]
             },
             {
@@ -41,14 +74,25 @@
                 {
                   "kind": "Grid",
                   "spec": {
-                    "display": {"title": "Disk", "collapse": {"open": false}},
-                    "items": [{"x": 0, "y": 0, "width": 24, "height": 8, "content": {"$ref": "#/spec/panels/1_0_0"}}]
+                    "display": {
+                      "title": "Disk",
+                      "collapse": { "open": false }
+                    },
+                    "items": [
+                      {
+                        "x": 0,
+                        "y": 0,
+                        "width": 24,
+                        "height": 8,
+                        "content": { "$ref": "#/spec/panels/1_0_0" }
+                      }
+                    ]
                   }
                 }
               ]
             }
           ],
-          "defaultTab": 1
+          "defaultTab": "details"
         }
       }
     ],
