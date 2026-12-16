@@ -81,6 +81,7 @@ var oauthCallbackRedirects = []struct {
 	{
 		name: "OAuth callback (echo)",
 		redirect: func(t *testing.T, redirectPath string) string {
+			t.Helper()
 			rec := httptest.NewRecorder()
 			ctx := echo.New().NewContext(httptest.NewRequest(http.MethodGet, oauthCallbackURL.String(), nil), rec)
 			require.NoError(t, ctx.Redirect(http.StatusFound, redirectPath))
@@ -93,6 +94,7 @@ var oauthCallbackRedirects = []struct {
 // (WHATWG URL Standard): it removes the tabs and newlines, and reads a backslash as a slash before the query and
 // the fragment.
 func resolveLocationLikeBrowser(t *testing.T, location string) *url.URL {
+	t.Helper()
 	location = strings.NewReplacer("\t", "", "\n", "", "\r", "").Replace(location)
 	end := strings.IndexAny(location, "?#")
 	if end < 0 {
@@ -139,8 +141,7 @@ func TestDecodeOAuthState(t *testing.T) {
 		// Browsers remove tabs and newlines from a URL: "/\t/evil.example" would become "//evil.example".
 		{title: "tab after the first slash", state: "1234567890abcdef--/\t/evil.example", want: "/"},
 		{title: "newline after the first slash", state: "1234567890abcdef--/\n/evil.example", want: "/"},
-		// url.Parse checks the control characters only before the fragment, but net/http.Redirect cleans the fragment
-		// with the path: "/#/../\t/evil.example" would become "/\t/evil.example".
+		// net/http.Redirect cleans the fragment with the path: "/#/../\t/evil.example" would become "/\t/evil.example".
 		{title: "tab after a parent segment in the fragment", state: "1234567890abcdef--/#/../\t/evil.example", want: "/"},
 		{
 			title:     "tab after parent segments in the fragment, with a query",
@@ -149,14 +150,27 @@ func TestDecodeOAuthState(t *testing.T) {
 			want:      "/perses",
 		},
 		{title: "DEL character", state: "1234567890abcdef--/a\x7f/evil.example", want: "/"},
+		// A browser keeps a backslash of the query or of the fragment as is, and net/http.Redirect doesn't clean the
+		// query: a link to a dashboard with a regex in a variable must still work.
+		{
+			title:     "backslash in the query",
+			state:     `1234567890abcdef--/perses/projects/p/dashboards/d?var-job=a\.b`,
+			apiPrefix: "/perses",
+			want:      `/perses/projects/p/dashboards/d?var-job=a\.b`,
+		},
+		{title: "backslash in the fragment after the query", state: `1234567890abcdef--/a?b#c\d`, want: `/a?b#c\d`},
+		// net/http.Redirect cleans everything before the first "?", a fragment included.
+		{title: "backslash in the fragment before a query", state: `1234567890abcdef--/#/../\evil.example?x=1`, want: "/"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.title, func(t *testing.T) {
 			redirectPath := decodeOAuthState(tc.state, tc.apiPrefix)
 			assert.Equal(t, tc.want, redirectPath)
+			want := resolveLocationLikeBrowser(t, tc.want)
 			for _, callback := range oauthCallbackRedirects {
 				target := resolveLocationLikeBrowser(t, callback.redirect(t, redirectPath))
 				assert.Equal(t, oauthCallbackURL.Host, target.Host, "the redirect of the %s leaves the Perses origin", callback.name)
+				assert.Equal(t, want.String(), target.String(), "the redirect of the %s doesn't land on %q", callback.name, tc.want)
 			}
 		})
 	}

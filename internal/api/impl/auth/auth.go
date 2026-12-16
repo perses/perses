@@ -325,12 +325,18 @@ func decodeOAuthState(state, apiPrefix string) string {
 // isLocalRedirectPath reports whether the redirect path, coming from the `rd` query param of the login endpoint, is a
 // path on the Perses origin. Redirecting the user anywhere else once logged in would be an open redirect.
 // A browser reads a URL starting with a single "/" as a path on the current origin, unless it holds:
-//   - a backslash, which a browser reads as a slash: "/\evil.example" is "//evil.example".
 //   - a control character: a browser removes the tabs and the newlines, so "/\t/evil.example" is "//evil.example".
+//   - a backslash in the path, which a browser reads as a slash: "/\evil.example" is "//evil.example".
 //
-// Both are refused anywhere, not only after the first slash: net/http.Redirect cleans the path, the fragment
-// included, so "/./\evil.example" becomes "/\evil.example" and "/#/../\t/evil.example" becomes "/\t/evil.example".
+// Control characters are refused anywhere, and backslashes anywhere before the first "?", not only right after the
+// first slash: net/http.Redirect cleans everything before the first "?", a fragment included. "/./\evil.example"
+// becomes "/\evil.example", and "/#/../\t/evil.example" becomes "/\t/evil.example". A backslash after the first "?"
+// is kept, as the browsers and net/http.Redirect leave the query as is: a link to a dashboard can hold one in the
+// value of a variable.
 func isLocalRedirectPath(rd string) bool {
-	return strings.HasPrefix(rd, "/") && !strings.HasPrefix(rd, "//") &&
-		!strings.ContainsFunc(rd, func(r rune) bool { return r == '\\' || unicode.IsControl(r) })
+	if !strings.HasPrefix(rd, "/") || strings.HasPrefix(rd, "//") || strings.ContainsFunc(rd, unicode.IsControl) {
+		return false
+	}
+	beforeQuery, _, _ := strings.Cut(rd, "?")
+	return !strings.Contains(beforeQuery, `\`)
 }
