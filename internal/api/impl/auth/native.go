@@ -84,7 +84,7 @@ func (e *nativeEndpoint) auth(ctx *echo.Context) error {
 	if !crypto.ComparePasswords(usr.Spec.NativeProvider.Password, body.Password) {
 		return apiinterface.HandleBadRequestError("wrong login or password ")
 	}
-	login := body.Login
+	login := usr.Metadata.Name
 	providerInfo := crypto.ProviderInfo{
 		ProviderKind: utils.AuthnKindNative,
 		ProviderID:   "", // no provider ID needed for native auth
