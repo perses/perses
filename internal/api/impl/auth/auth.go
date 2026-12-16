@@ -22,6 +22,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/labstack/echo/v5"
 	"github.com/perses/perses/internal/api/authorization"
@@ -308,11 +309,28 @@ func encodeOAuthState(redirectPath string) string {
 }
 
 // decodeOAuthState extracts the redirect path from the state string.
-// If the format is invalid or the redirect path is missing, returns an empty string.
-func decodeOAuthState(state string) string {
+// If the format is invalid, or if the redirect path is missing or isn't a path on the Perses origin,
+// it returns the root path of the app (apiPrefix, or "/" when it's empty).
+func decodeOAuthState(state, apiPrefix string) string {
 	parts := strings.SplitN(state, stateSeparator, 2)
-	if len(parts) == 2 {
+	if len(parts) == 2 && isLocalRedirectPath(parts[1]) {
 		return parts[1]
 	}
-	return ""
+	if len(apiPrefix) > 0 {
+		return apiPrefix
+	}
+	return "/"
+}
+
+// isLocalRedirectPath reports whether the redirect path, coming from the `rd` query param of the login endpoint, is a
+// path on the Perses origin. Redirecting the user anywhere else once logged in would be an open redirect.
+// A browser reads a URL starting with a single "/" as a path on the current origin, unless it holds:
+//   - a backslash, which a browser reads as a slash: "/\evil.example" is "//evil.example".
+//   - a control character: a browser removes the tabs and the newlines, so "/\t/evil.example" is "//evil.example".
+//
+// Both are refused anywhere, not only after the first slash: net/http.Redirect cleans the path, the fragment
+// included, so "/./\evil.example" becomes "/\evil.example" and "/#/../\t/evil.example" becomes "/\t/evil.example".
+func isLocalRedirectPath(rd string) bool {
+	return strings.HasPrefix(rd, "/") && !strings.HasPrefix(rd, "//") &&
+		!strings.ContainsFunc(rd, func(r rune) bool { return r == '\\' || unicode.IsControl(r) })
 }
