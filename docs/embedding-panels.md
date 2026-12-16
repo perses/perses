@@ -17,8 +17,8 @@ application.
 # Install Perses dependencies (React 18 and React 19+ are both supported)
 # React 19 requires the v0.56 Perses packages: until v0.56.0 is released, install the versions below instead of `latest`.
 npm i --save @perses-dev/client@0.56.0-beta.5 @perses-dev/spec @perses-dev/components@0.56.0-beta.5 \
-  @perses-dev/plugin-system@0.56.0-beta.5 @perses-dev/timeseries-chart-plugin@0.15.0-beta.5 \
-  @perses-dev/prometheus-plugin@0.60.0-beta.5 @perses-dev/dashboards@0.56.0-beta.5 \
+  @perses-dev/plugin-system@0.56.0-beta.5 @perses-dev/timeseries-chart-plugin@0.15.0-beta.4 \
+  @perses-dev/prometheus-plugin@0.60.0-beta.4 @perses-dev/dashboards@0.56.0-beta.5 \
   @tanstack/react-query \
   @mui/material @mui/system \
   @emotion/styled @hookform/resolvers \
