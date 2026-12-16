@@ -343,7 +343,7 @@ func (e *oAuthEndpoint) codeExchangeHandler(ctx echo.Context) error {
 		e.logWithError(err).Error("An error occurred while verifying the state")
 		return err
 	}
-	redirectURI := decodeOAuthState(state)
+	redirectURI := decodeOAuthState(state, e.apiPrefix)
 
 	// Verify that the PKCE code verifier is present
 	verifier, err := e.readCodeVerifierCookie(ctx)
