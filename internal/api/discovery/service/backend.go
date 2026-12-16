@@ -20,12 +20,13 @@ import (
 )
 
 // DiscoveryBackend is the minimal service contract required by the discovery
-// subsystem (orphanReconciler and ApplyService). It is intentionally narrower
-// than globaldatasource.Service so that future resource types can implement it
-// without carrying the full HTTP-layer service surface.
+// subsystem (orphanReconciler and ApplyService): just the List/Get/create/
+// update/delete calls those two need, not the full HTTP-layer
+// globaldatasource.Service surface.
 //
-// The globaldatasource import is contained to this single file; nothing else in
-// the discovery subsystem references it after the adapter is wired in discovery.go.
+// Narrowing to this interface keeps the globaldatasource import contained to
+// this single file (via the adapter below); nothing else in the discovery
+// subsystem references globaldatasource after it is wired in discovery.go.
 type DiscoveryBackend interface {
 	// List returns all resources owned by the given discovery configuration.
 	// An empty discoveryName returns all resources regardless of ownership.
