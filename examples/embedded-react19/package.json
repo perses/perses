@@ -17,8 +17,8 @@
     "@perses-dev/dashboards": "0.56.0-beta.5",
     "@perses-dev/explore": "0.56.0-beta.5",
     "@perses-dev/plugin-system": "0.56.0-beta.5",
-    "@perses-dev/prometheus-plugin": "0.60.0-beta.5",
-    "@perses-dev/timeseries-chart-plugin": "0.15.0-beta.5",
+    "@perses-dev/prometheus-plugin": "0.60.0-beta.4",
+    "@perses-dev/timeseries-chart-plugin": "0.15.0-beta.4",
     "@tanstack/react-query": "^5.105.0",
     "react": "^19",
     "react-dom": "^19"
