@@ -31,7 +31,7 @@ function PageHeader(props: PageHeaderProps): ReactElement {
       {breadcrumb}
       <Stack
         direction={{ xs: 'column', md: 'row' }}
-        alignItems={{ xs: 'flex-start', md: 'center' }}
+        alignItems={{ xs: 'stretch', md: 'center' }}
         justifyContent="space-between"
         gap={1.5}
       >

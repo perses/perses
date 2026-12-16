@@ -96,8 +96,7 @@ func (f indexedField) value(data string) string {
 // path returns the location of the value in the document, e.g. ["metadata", "tags", "1"]: the prefix of its key,
 // followed by the end of the path stored in the data. The components share the memory of the data, which is never
 // modified, but the slice is new, so the caller can modify it.
-// It is nil when the path can't be determined: when the key uses an unsupported syntax, or when the value has been
-// found by gjson inside a string (see fieldsBuilder.extractFields).
+// It is nil when the path can't be determined: when the key uses an unsupported syntax.
 func (f indexedField) path(data string, keys []indexedKey) []string {
 	if f.key&pathlessField != 0 {
 		return nil
