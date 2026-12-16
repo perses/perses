@@ -6,6 +6,9 @@ Perses comes with validation capabilities based on [CUE](https://cuelang.org/), 
 
 This section explains about the format any plugin should follow to be accepted & registered by Perses at runtime.
 
+!!! note
+    Perses evaluates the schemas of a plugin with the CUE language version declared by its CUE module (`language.version` in `cue.mod/module.cue`), or with v0.17.1 when the plugin has no CUE module. It supports the language versions up to v0.18.0. The schemas served by the API (e.g. `/api/v1/schemas/dashboards`) compose the schemas of all the plugins, so they are written for v0.18.0: the schemas of the plugins written for an older version are rewritten for it, the way `cue mod upgrade` does.
+
 !!! tip
     Some of the below examples rely on the [`github.com/perses/shared/cue/common` package](https://registry.cue.works/docs/github.com/perses/shared/cue/common). This CUE package provides standard definitions (e.g unit, legend..) used by most of the official plugins & that any custom plugin could reuse as well. Leveraging a standard definition is likely to allow leveraging as well the frontend code that corresponds to it (e.g FormatControls, LegendOptionsEditor..)
 
