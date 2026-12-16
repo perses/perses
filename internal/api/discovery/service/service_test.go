@@ -132,8 +132,8 @@ func newService(t *testing.T, svc DiscoveryBackend, src v1.DiscoverySource, cloc
 	return a
 }
 
-func kubeSource(name string) v1.DiscoverySource {
-	return v1.DiscoverySource{Name: name, Type: v1.DiscoveryTypeKubernetes}
+func kubeSource() v1.DiscoverySource {
+	return v1.DiscoverySource{Name: "kube-prod", Type: v1.DiscoveryTypeKubernetes}
 }
 
 func makeEntity(name string) *v1.GlobalDatasource {
@@ -177,7 +177,7 @@ func TestNew_ValidatesDiscoverySource(t *testing.T) {
 func TestApply_StampsAndRefreshesLastSeen(t *testing.T) {
 	clock := &fakeClock{now: time.Unix(1_700_000_000, 0).UTC()}
 	fake := newFakeService()
-	svc := newService(t, fake, kubeSource("kube-prod"), clock, "kube-prod")
+	svc := newService(t, fake, kubeSource(), clock, "kube-prod")
 
 	require.NoError(t, svc.Apply(context.Background(), []*v1.GlobalDatasource{makeEntity("ds-a1")}))
 	ds := fake.store["ds-a1"]
@@ -196,7 +196,7 @@ func TestApply_StampsAndRefreshesLastSeen(t *testing.T) {
 func TestApply_IdempotentWhenUnchangedAndRecent(t *testing.T) {
 	clock := &fakeClock{now: time.Unix(1_700_000_000, 0).UTC()}
 	fake := newFakeService()
-	svc := newService(t, fake, kubeSource("kube-prod"), clock, "kube-prod")
+	svc := newService(t, fake, kubeSource(), clock, "kube-prod")
 
 	require.NoError(t, svc.Apply(context.Background(), []*v1.GlobalDatasource{makeEntity("ds-a1")}))
 	first := fake.store["ds-a1"]
@@ -213,7 +213,7 @@ func TestApply_IdempotentWhenUnchangedAndRecent(t *testing.T) {
 func TestApply_RefreshesWhenUnchangedButStale(t *testing.T) {
 	clock := &fakeClock{now: time.Unix(1_700_000_000, 0).UTC()}
 	fake := newFakeService()
-	svc := newService(t, fake, kubeSource("kube-prod"), clock, "kube-prod")
+	svc := newService(t, fake, kubeSource(), clock, "kube-prod")
 
 	require.NoError(t, svc.Apply(context.Background(), []*v1.GlobalDatasource{makeEntity("ds-a1")}))
 	firstSeen := fake.store["ds-a1"].Source.Discovery.LastSeen
@@ -231,8 +231,8 @@ func TestApply_LastSeenNeverCrossesGraceWhileDiscovered(t *testing.T) {
 	clock := &fakeClock{now: time.Unix(1_700_000_000, 0).UTC()}
 	fake := newFakeService()
 	// Two replicas of the same discovery sharing one store.
-	replicaA := newService(t, fake, kubeSource("kube-prod"), clock, "kube-prod")
-	replicaB := newService(t, fake, kubeSource("kube-prod"), clock, "kube-prod")
+	replicaA := newService(t, fake, kubeSource(), clock, "kube-prod")
+	replicaB := newService(t, fake, kubeSource(), clock, "kube-prod")
 
 	for i := 0; i < 20; i++ {
 		// Replica A ticks, then B a little later; the datasource is always produced.
@@ -256,7 +256,7 @@ func TestApply_DeletesStaleAfterGraceScopedToOwner(t *testing.T) {
 	stale := storeEntityAt("ds-stale", "kube-prod", clock.now.Add(-10*grace))
 	other := storeEntityAt("ds-other", "kube-staging", clock.now.Add(-10*grace))
 	fake := newFakeService(stale, other)
-	svc := newService(t, fake, kubeSource("kube-prod"), clock, "kube-prod", "kube-staging")
+	svc := newService(t, fake, kubeSource(), clock, "kube-prod", "kube-staging")
 
 	// This cycle produces nothing, so ds-stale is not in the seen-set.
 	require.NoError(t, svc.Apply(context.Background(), nil))
@@ -274,7 +274,7 @@ func TestApply_StaleDeleteToleratesNotFound(t *testing.T) {
 	// notFoundOnDelete removes the row before DeleteForDiscovery runs, so the
 	// delete returns NotFound exactly as a racing replica would observe.
 	racing := &notFoundOnDeleteService{fakeGlobalDatasourceService: fake}
-	svc := newService(t, racing, kubeSource("kube-prod"), clock, "kube-prod")
+	svc := newService(t, racing, kubeSource(), clock, "kube-prod")
 
 	require.NoError(t, svc.Apply(context.Background(), nil), "NotFound on a racing delete must be ignored")
 }
@@ -295,7 +295,7 @@ func TestApply_KeepsWithinGrace(t *testing.T) {
 	// Last seen half a grace ago — not yet stale.
 	fresh := storeEntityAt("ds-fresh", "kube-prod", clock.now.Add(-grace/2))
 	fake := newFakeService(fresh)
-	svc := newService(t, fake, kubeSource("kube-prod"), clock, "kube-prod")
+	svc := newService(t, fake, kubeSource(), clock, "kube-prod")
 
 	require.NoError(t, svc.Apply(context.Background(), nil))
 	assert.Contains(t, fake.store, "ds-fresh", "a datasource within grace must be kept")
@@ -307,7 +307,7 @@ func TestApply_NeverDeletesZeroLastSeen(t *testing.T) {
 	clock := &fakeClock{now: time.Unix(1_700_000_000, 0).UTC()}
 	adopted := storeEntity("ds-adopted", "kube-prod") // zero lastSeen
 	fake := newFakeService(adopted)
-	svc := newService(t, fake, kubeSource("kube-prod"), clock, "kube-prod")
+	svc := newService(t, fake, kubeSource(), clock, "kube-prod")
 
 	// Advance far past any grace; still must not be deleted.
 	clock.advance(100 * grace)
@@ -322,7 +322,7 @@ func TestApply_NoDeleteWhenListErrors(t *testing.T) {
 	stale := storeEntityAt("ds-stale", "kube-prod", clock.now.Add(-10*grace))
 	fake := newFakeService(stale)
 	fake.listErr = errors.New("list failed")
-	svc := newService(t, fake, kubeSource("kube-prod"), clock, "kube-prod")
+	svc := newService(t, fake, kubeSource(), clock, "kube-prod")
 
 	err := svc.Apply(context.Background(), []*v1.GlobalDatasource{makeEntity("ds-new")})
 	require.ErrorIs(t, err, fake.listErr)
@@ -339,7 +339,7 @@ func TestApply_LosingCreateRaceDeletesNothing(t *testing.T) {
 	existing := storeEntityAt("ds-a1", "kube-prod", clock.now.Add(-time.Second))
 	fake := newFakeService(existing)
 	// Replica A's create loses the race → conflict → Get → owned-by-me → update.
-	svc := newService(t, fake, kubeSource("kube-prod"), clock, "kube-prod")
+	svc := newService(t, fake, kubeSource(), clock, "kube-prod")
 
 	require.NoError(t, svc.Apply(context.Background(), []*v1.GlobalDatasource{makeEntity("ds-a1")}))
 	assert.Contains(t, fake.store, "ds-a1")
@@ -354,7 +354,7 @@ func TestApply_LiveCollisionWarnsOnce(t *testing.T) {
 	stored.Spec.Default = true
 	fake := newFakeService(stored)
 	// kube-staging is LIVE (in the active set), so kube-prod must not take over.
-	svc := newService(t, fake, kubeSource("kube-prod"), clock, "kube-prod", "kube-staging")
+	svc := newService(t, fake, kubeSource(), clock, "kube-prod", "kube-staging")
 
 	for range 2 {
 		require.NoError(t, svc.Apply(context.Background(), []*v1.GlobalDatasource{makeEntity("ds-b1")}))
@@ -381,7 +381,7 @@ func TestApply_AdoptsOrphanFromDefunctDiscovery(t *testing.T) {
 	orphan := storeEntityAt("ds-a1", "kube-old", clock.now.Add(-time.Hour))
 	fake := newFakeService(orphan)
 	// Only kube-prod is live; it reclaims ds-a1's name.
-	svc := newService(t, fake, kubeSource("kube-prod"), clock, "kube-prod")
+	svc := newService(t, fake, kubeSource(), clock, "kube-prod")
 
 	require.NoError(t, svc.Apply(context.Background(), []*v1.GlobalDatasource{makeEntity("ds-a1")}))
 	ds := fake.store["ds-a1"]
@@ -401,7 +401,7 @@ func TestApply_FailedWriteKeepsNameInSeenSet(t *testing.T) {
 	// CreateForDiscovery is never reached (ds-a1 exists → conflict → Get → update),
 	// so force the UPDATE to fail with a non-conflict error.
 	failing := &failingUpdateService{fakeGlobalDatasourceService: fake, name: "ds-a1", err: errors.New("update boom")}
-	svc := newService(t, failing, kubeSource("kube-prod"), clock, "kube-prod")
+	svc := newService(t, failing, kubeSource(), clock, "kube-prod")
 
 	err := svc.Apply(context.Background(), []*v1.GlobalDatasource{makeEntity("ds-a1")})
 	require.Error(t, err, "the failed update must be returned")
@@ -427,7 +427,7 @@ func (f *failingUpdateService) UpdateForDiscovery(entity *v1.GlobalDatasource, p
 func TestApply_StampsSourceAndDiscoveryName(t *testing.T) {
 	clock := &fakeClock{now: time.Unix(1_700_000_000, 0).UTC()}
 	fake := newFakeService()
-	svc := newService(t, fake, kubeSource("kube-prod"), clock, "kube-prod")
+	svc := newService(t, fake, kubeSource(), clock, "kube-prod")
 
 	require.NoError(t, svc.Apply(context.Background(), []*v1.GlobalDatasource{makeEntity("ds-a1"), makeEntity("ds-a2")}))
 
@@ -447,7 +447,7 @@ func TestApply_UpdatesExistingOwnedDatasource(t *testing.T) {
 	existing := storeEntityAt("ds-a1", "kube-prod", clock.now.Add(-10*grace))
 	existing.Spec.Default = false
 	fake := newFakeService(existing)
-	svc := newService(t, fake, kubeSource("kube-prod"), clock, "kube-prod")
+	svc := newService(t, fake, kubeSource(), clock, "kube-prod")
 
 	updated := makeEntity("ds-a1")
 	updated.Spec.Default = true
@@ -464,7 +464,7 @@ func TestApply_AdoptsNilSourceDatasource(t *testing.T) {
 	clock := &fakeClock{now: time.Unix(1_700_000_000, 0).UTC()}
 	manual := makeEntity("ds-manual")
 	fake := newFakeService(manual)
-	svc := newService(t, fake, kubeSource("kube-prod"), clock, "kube-prod")
+	svc := newService(t, fake, kubeSource(), clock, "kube-prod")
 
 	require.NoError(t, svc.Apply(context.Background(), []*v1.GlobalDatasource{makeEntity("ds-manual")}))
 
@@ -480,7 +480,7 @@ func TestApply_DiscoveredDefaultWins(t *testing.T) {
 	existing := storeEntityAt("ds-a1", "kube-prod", clock.now.Add(-10*grace))
 	existing.Spec.Default = true
 	fake := newFakeService(existing)
-	svc := newService(t, fake, kubeSource("kube-prod"), clock, "kube-prod")
+	svc := newService(t, fake, kubeSource(), clock, "kube-prod")
 
 	discovered := makeEntity("ds-a1")
 	discovered.Spec.Default = false
@@ -496,7 +496,7 @@ func TestApply_DiscoveredDefaultWins(t *testing.T) {
 func TestApplyService_PreservesDefault(t *testing.T) {
 	clock := &fakeClock{now: time.Unix(1_700_000_000, 0).UTC()}
 	fake := newFakeService()
-	svc := newService(t, fake, kubeSource("kube-prod"), clock, "kube-prod")
+	svc := newService(t, fake, kubeSource(), clock, "kube-prod")
 
 	entities := []*v1.GlobalDatasource{
 		makeEntity("ds-a1"),
@@ -552,7 +552,7 @@ func realEntity(name string) *v1.GlobalDatasource {
 func TestApply_RealService_StampsSource(t *testing.T) {
 	clock := &fakeClock{now: time.Unix(1_700_000_000, 0).UTC()}
 	realSvc := newRealGlobalDatasourceService(t)
-	svc := newService(t, NewGlobalDatasourceBackend(realSvc), kubeSource("kube-prod"), clock, "kube-prod")
+	svc := newService(t, NewGlobalDatasourceBackend(realSvc), kubeSource(), clock, "kube-prod")
 
 	entity := realEntity("ds-a1")
 	entity.Spec.Default = true
@@ -607,7 +607,7 @@ func TestApply_ReturnsErrorsAndContinues(t *testing.T) {
 	clock := &fakeClock{now: time.Unix(1_700_000_000, 0).UTC()}
 	errDB := errors.New("database unavailable")
 	fake := &failingCreateService{fakeGlobalDatasourceService: newFakeService(), name: "ds-bad", err: errDB}
-	svc := newService(t, fake, kubeSource("kube-prod"), clock, "kube-prod")
+	svc := newService(t, fake, kubeSource(), clock, "kube-prod")
 
 	err := svc.Apply(context.Background(), []*v1.GlobalDatasource{makeEntity("ds-bad"), makeEntity("ds-good")})
 
@@ -619,7 +619,7 @@ func TestApply_ReturnsErrorsAndContinues(t *testing.T) {
 func TestApply_StopsWhenContextIsCanceled(t *testing.T) {
 	clock := &fakeClock{now: time.Unix(1_700_000_000, 0).UTC()}
 	fake := newFakeService()
-	svc := newService(t, fake, kubeSource("kube-prod"), clock, "kube-prod")
+	svc := newService(t, fake, kubeSource(), clock, "kube-prod")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -660,7 +660,7 @@ func TestApply_ReturnsGetAndUpdateErrors(t *testing.T) {
 		errGet:    errors.New("get failed"),
 		errUpdate: errors.New("update failed"),
 	}
-	svc := newService(t, fake, kubeSource("kube-prod"), clock, "kube-prod")
+	svc := newService(t, fake, kubeSource(), clock, "kube-prod")
 	good := makeEntity("ds-good")
 
 	err := svc.Apply(context.Background(), []*v1.GlobalDatasource{makeEntity("ds-get"), makeEntity("ds-update"), good})
