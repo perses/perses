@@ -22,10 +22,12 @@ configure an authentication provider (e.g.
 
 ## Sign-up and role bindings
 
-When the native provider is enabled, anyone who can reach Perses can create an
-account from the sign-up page, unless
-`security.authentication.disable_sign_up` is `true`. The person who signs up
-chooses the user name.
+The sign-up lets anyone who can reach Perses create a native user (with a
+password) from the sign-up page, and choose its name. When the authentication
+is enabled, the sign-up exists only with the native provider, and
+`security.authentication.disable_sign_up: true` removes it. OAuth and OIDC
+users don't go through the sign-up: they are created at their first login,
+whatever the value of `disable_sign_up`.
 
 Role bindings refer to users by name. A binding can name a user who doesn't
 exist yet, for example a user who will log in through an OAuth or OIDC provider
@@ -39,8 +41,9 @@ binding grants the role to that account, whoever created it. If the
 name was meant for an OAuth/OIDC user, this user can't log in anymore either,
 because the name already belongs to an account with a password. Therefore:
 
-- When your users come from an OAuth or OIDC provider, set
-  `disable_sign_up: true`. Native users are then created through the
+- When you enable the native provider together with an OAuth or OIDC provider,
+  set `disable_sign_up: true`. The OAuth and OIDC users are still created at
+  their first login, and the native users are created through the
   [provisioning](./configuration/provisioning.md).
 - With sign-up enabled, check that the account is the one you expect before
   binding a role to it.
