@@ -2,8 +2,8 @@
 
 ## 0.55.2 / 2026-12-16
 
-This patch release fixes two vulnerabilities, and comes with the shared libraries v0.55.2, which fix a third one. We
-recommend upgrading.
+This patch release fixes three vulnerabilities, and comes with the shared libraries v0.55.2, which fix a fourth one.
+We recommend upgrading.
 
 - With the native authorization, a role binding grants its role to a user name, even when no user has this name yet or
   when the user has been deleted. Anyone could then sign up with this name and get the role. The sign-up is now refused
@@ -14,6 +14,9 @@ recommend upgrading.
 - With a MySQL or MariaDB datasource, the check of the SQL proxy rejecting `INTO OUTFILE` and `INTO DUMPFILE` could be
   bypassed to write files on the database server. The queries containing `OUTFILE` or `DUMPFILE` are now rejected
   wherever these words appear, including in identifiers and strings.
+- After a login through an OAuth or OIDC provider, the browser was redirected to the `rd` parameter of the login link
+  without any check, so a link could send the user to any site once logged in. Perses now only redirects to a path on
+  its own origin, and to the root of the app otherwise.
 - The webhook actions of the Table, TimeSeriesTable, LogsTable and TraceTable panels were sent with the session of the
   user who triggered them, so a dashboard editor could make another user call the Perses API with their permissions.
   They are now sent without the credentials of the user.
@@ -24,6 +27,7 @@ It also upgrades Go to 1.27.5, which includes security fixes, and comes with the
 
 - [SECURITY] Refuse the sign-up of a user name that a role binding names, and disable the sign-up when the native provider is disabled ([GHSA-4wxp-v7q3-fprr](https://github.com/perses/perses/security/advisories/GHSA-4wxp-v7q3-fprr))
 - [SECURITY] SQL proxy: reject OUTFILE / DUMPFILE whatever separates them from INTO, including in executable comments ([GHSA-282r-8625-867q](https://github.com/perses/perses/security/advisories/GHSA-282r-8625-867q))
+- [SECURITY] OAuth/OIDC login: only redirect to a path on the Perses origin ([GHSA-23qq-wr3m-h54w](https://github.com/perses/perses/security/advisories/GHSA-23qq-wr3m-h54w))
 - [SECURITY] UI: don't send the credentials of the user with a webhook action ([GHSA-vc4g-x4v9-39vh](https://github.com/perses/shared/security/advisories/GHSA-vc4g-x4v9-39vh))
 - [SECURITY] Upgrade Go to 1.27.5 (security fixes to `net/http`, `encoding/json`, `mime/multipart` and the Go toolchain) (#4874)
 - [BUGFIX] Grafana migration: only warn about the queries no plugin matches (#4818)
