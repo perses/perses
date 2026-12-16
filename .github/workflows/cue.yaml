@@ -25,6 +25,7 @@ jobs:
       - uses: ./.github/perses-ci/actions/setup_environment
         with:
           enable_go: true
+          go_version: "1.27.5"
           enable_cue: true
           cue_version: "v0.17.1"
       - name: check cue schema
@@ -42,6 +43,7 @@ jobs:
       - uses: ./.github/perses-ci/actions/setup_environment
         with:
           enable_go: true
+          go_version: "1.27.5"
           enable_cue: true
           cue_version: "v0.17.1"
       - name: Login to Central Registry # to allow publishing the module

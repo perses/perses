@@ -25,6 +25,7 @@ jobs:
       - uses: ./.github/perses-ci/actions/setup_environment
         with:
           enable_go: true
+          go_version: "1.27.5"
           enable_cue: false
       - name: download plugin
         run: make install-default-plugins
@@ -52,6 +53,7 @@ jobs:
       - uses: ./.github/perses-ci/actions/setup_environment
         with:
           enable_go: true
+          go_version: "1.27.5"
       - name: install mdox
         run: go install github.com/bwplotka/mdox@latest
       - name: check docs
@@ -66,6 +68,7 @@ jobs:
       - uses: ./.github/perses-ci/actions/setup_environment
         with:
           enable_go: true
+          go_version: "1.27.5"
           enable_cue: true
           cue_version: "v0.17.1"
       - name: check format
@@ -96,6 +99,7 @@ jobs:
       - uses: ./.github/perses-ci/actions/setup_environment
         with:
           enable_go: true
+          go_version: "1.27.5"
           enable_cue: true # needed for DaC CLI commands unit tests
           cue_version: "v0.17.1"
       - name: Download plugin archive
@@ -116,6 +120,7 @@ jobs:
       - uses: ./.github/perses-ci/actions/setup_environment
         with:
           enable_go: true
+          go_version: "1.27.5"
           enable_cue: true # needed for DaC CLI commands unit tests
           cue_version: "v0.17.1"
       - name: Download plugin archive
@@ -173,6 +178,7 @@ jobs:
       - uses: ./.github/perses-ci/actions/setup_environment
         with:
           enable_go: true
+          go_version: "1.27.5"
           enable_cue: true # needed for DaC CLI commands unit tests
           cue_version: "v0.17.1"
       - name: Download plugin archive
@@ -192,6 +198,7 @@ jobs:
       - uses: ./.github/perses-ci/actions/setup_environment
         with:
           enable_go: true
+          go_version: "1.27.5"
           enable_go_cache: false
           enable_npm: false
       - name: generate files
@@ -213,6 +220,7 @@ jobs:
       - uses: ./.github/perses-ci/actions/setup_environment
         with:
           enable_go: true
+          go_version: "1.27.5"
           enable_cue: false
       - name: Download plugin archive
         uses: actions/download-artifact@v8
@@ -231,6 +239,7 @@ jobs:
       - uses: ./.github/perses-ci/actions/setup_environment
         with:
           enable_go: true
+          go_version: "1.27.5"
           enable_cue: true
           cue_version: "v0.17.1"
       - name: generate .cue model files

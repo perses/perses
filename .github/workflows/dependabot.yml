@@ -22,6 +22,7 @@ jobs:
       - uses: ./.github/perses-ci/actions/setup_environment
         with:
           enable_go: true
+          go_version: "1.27.5"
           enable_cue: false
       - name: Run go mod tidy
         run: |

@@ -27,6 +27,7 @@ jobs:
         with:
           enable_npm: true
           enable_go: true
+          go_version: "1.27.5"
           nvmrc_path: './ui/.nvmrc'
       - name: start dev environment
         uses: hoverkraft-tech/compose-action@v3.2.0

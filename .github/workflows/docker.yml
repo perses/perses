@@ -13,5 +13,6 @@ jobs:
       - uses: ./.github/perses-ci/actions/setup_environment
         with:
           enable_go: true
+          go_version: "1.27.5"
       - name: cleanup old images
         run: go run ./scripts/docker-cleanup/docker-cleanup.go --username="${{ secrets.DOCKER_USERNAME }}" --password="${{ secrets.DOCKER_PASSWORD }}" --dry-run=false

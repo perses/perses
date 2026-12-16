@@ -86,6 +86,7 @@ jobs:
       - uses: ./.github/perses-ci/actions/setup_environment
         with:
           enable_go: true
+          go_version: "1.27.5"
       - name: Download react build
         uses: actions/download-artifact@v8
         with:
