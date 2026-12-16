@@ -125,11 +125,9 @@ func dashboardToCue(ctx *cue.Context) (cue.Value, error) {
 		return cue.Value{}, fmt.Errorf("building schema value: %w", final.Err())
 	}
 
-	// fill the missing LayoutSpec
-	// for now the only option is GridLayoutSpec
-	gridLayoutSpec := ctx.EncodeType(dashboard.GridLayoutSpec{})
-	if err := gridLayoutSpec.Err(); err != nil {
-		return cue.Value{}, fmt.Errorf("could not build grid layout spec schema: %w", err)
+	layoutExpr, err := layoutToCueExpr(ctx)
+	if err != nil {
+		return cue.Value{}, err
 	}
 	final = final.FillPath(cue.MakePath(dashboardDefSelector, layoutHidSelector), layoutExpr)
 

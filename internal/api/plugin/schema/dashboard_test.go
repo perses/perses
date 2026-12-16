@@ -279,7 +279,9 @@ func TestGeneratedDashboardSchemaValidatesDashboards(t *testing.T) {
 			title: "panel plugin with a value not matching its pattern alias",
 			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {"layouts": [], "duration": "1h",
 				"panels": {"p": {"kind": "Panel", "spec": {"display": {"name": "p"}, "plugin": {"kind": "AliasChart", "spec": {"thresholds": {"warn": {"name": "crit", "value": 1}}}}}}}}}`,
-			wantErr:   true,
+			wantErr: true,
+		},
+		{
 			title:     "grid layout",
 			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {` + panelsField + `, "duration": "1h", "layouts": [` + gridLayout + `]}}`,
 		},
