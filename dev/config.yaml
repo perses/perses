@@ -57,6 +57,9 @@ frontend:
 plugin:
   enable_dev: true
 
+experimental:
+  enable_next_components: false
+
 datasource:
   proxy:
     # The datasources of the dev environment (Prometheus, Tempo, Loki, Pyroscope, ...) are running on localhost.

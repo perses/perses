@@ -134,6 +134,9 @@ search: <Search config> # Optional
 
 # The configuration to export the traces of the Perses server with the OpenTelemetry protocol (OTLP).
 opentelemetry: <OpenTelemetry config> # Optional
+
+# Features that are not stable yet. Behavior and config may change in the future.
+experimental: <Experimental config> # Optional
 ```
 
 ### Security config
@@ -1434,4 +1437,13 @@ opentelemetry:
     type: Bearer
     credentialsFile: /etc/perses/otel/token
   sampling_ratio: 0.1
+```
+
+### Experimental config
+
+Features that are not stable yet. Behavior and config may change in the future.
+
+```yaml
+# When true, the UI renders the `next` (Base UI) components instead of the MUI ones.
+enable_next_components: <bool> | default = false # Optional
 ```

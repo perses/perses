@@ -919,6 +919,51 @@ frontend:
 	}
 }
 
+func TestResolveExperimental(t *testing.T) {
+	testSuite := []struct {
+		name       string
+		configData string
+		env        map[string]string
+		expected   *Experimental
+	}{
+		{
+			name:     "no experimental feature by default",
+			expected: nil,
+		},
+		{
+			name: "enables the next components from the config file",
+			configData: `
+experimental:
+  enable_next_components: true
+`,
+			expected: &Experimental{EnableNextComponents: true},
+		},
+		{
+			name: "enables the next components from the environment variables",
+			env: map[string]string{
+				"PERSES_EXPERIMENTAL_ENABLE_NEXT_COMPONENTS": "true",
+			},
+			expected: &Experimental{EnableNextComponents: true},
+		},
+	}
+
+	for _, test := range testSuite {
+		t.Run(test.name, func(t *testing.T) {
+			for key, value := range test.env {
+				t.Setenv(key, value)
+			}
+			resolvedConfig := Config{}
+			err := config.NewResolver[Config]().
+				SetConfigData([]byte(test.configData)).
+				SetEnvPrefix("PERSES").
+				Resolve(&resolvedConfig).
+				Verify()
+			assert.NoError(t, err)
+			assert.Equal(t, test.expected, resolvedConfig.Experimental)
+		})
+	}
+}
+
 func TestResolveLogo(t *testing.T) {
 	testSuite := []struct {
 		name       string
