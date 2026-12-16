@@ -1,5 +1,77 @@
 # Changelog
 
+## 0.55.2 / 2026-12-16
+
+This patch release fixes three vulnerabilities, and comes with the shared libraries v0.55.2, which fix a fourth one.
+We recommend upgrading.
+
+- With the native authorization, a role binding grants its role to a user name, even when no user has this name yet or
+  when the user has been deleted. Anyone could then sign up with this name and get the role. The sign-up is now refused
+  when a role binding names the user, and it is disabled when the authentication is enabled without the native
+  provider. When the native provider is enabled together with an OAuth or OIDC provider, we recommend setting
+  `security.authentication.disable_sign_up: true`: see
+  [Sign-up and role bindings](https://perses.dev/perses/docs/security/#sign-up-and-role-bindings).
+- With a MySQL or MariaDB datasource, the check of the SQL proxy rejecting `INTO OUTFILE` and `INTO DUMPFILE` could be
+  bypassed to write files on the database server. The queries containing `OUTFILE` or `DUMPFILE` are now rejected
+  wherever these words appear, including in identifiers and strings.
+- After a login through an OAuth or OIDC provider, the browser was redirected to the `rd` parameter of the login link
+  without any check, so a link could send the user to any site once logged in. Perses now only redirects to a path on
+  its own origin, and to the root of the app otherwise.
+- The webhook actions of the Table, TimeSeriesTable, LogsTable and TraceTable panels were sent with the session of the
+  user who triggered them, so a dashboard editor could make another user call the Perses API with their permissions.
+  They are now sent without the credentials of the user.
+
+It also upgrades Go to 1.27.5, which includes security fixes, and comes with the latest patch releases of the plugins.
+
+### Core & UI
+
+- [SECURITY] Refuse the sign-up of a user name that a role binding names, and disable the sign-up when the native provider is disabled ([GHSA-4wxp-v7q3-fprr](https://github.com/perses/perses/security/advisories/GHSA-4wxp-v7q3-fprr))
+- [SECURITY] SQL proxy: reject OUTFILE / DUMPFILE whatever separates them from INTO, including in executable comments ([GHSA-282r-8625-867q](https://github.com/perses/perses/security/advisories/GHSA-282r-8625-867q))
+- [SECURITY] OAuth/OIDC login: only redirect to a path on the Perses origin ([GHSA-23qq-wr3m-h54w](https://github.com/perses/perses/security/advisories/GHSA-23qq-wr3m-h54w))
+- [SECURITY] UI: don't send the credentials of the user with a webhook action ([GHSA-vc4g-x4v9-39vh](https://github.com/perses/shared/security/advisories/GHSA-vc4g-x4v9-39vh))
+- [SECURITY] Upgrade Go to 1.27.5 (security fixes to `net/http`, `encoding/json`, `mime/multipart` and the Go toolchain) (#4874)
+- [BUGFIX] Grafana migration: only warn about the queries no plugin matches (#4818)
+- [BUGFIX] Remove server file paths from plugin validation errors (#4836)
+- [BUGFIX] Return a 400 for a datasource proxy without spec (#4784)
+- [BUGFIX] Role bindings list: don't show "+0 others" when subjects fit the limit (#4795)
+- [BUGFIX] Don't panic on null values in a list variable plugin spec (#4773)
+- [BUGFIX] Go SDK: place panel group panels like the CUE SDK (#4737)
+- [BUGFIX] Make the scrollbars of the UI follow the theme chosen in Perses (#4751)
+- [BUGFIX] percli dac diff and dac preview: use the project selected with percli project (#4677)
+- [BUGFIX] Make the plugin schema self-contained (#4738)
+- [BUGFIX] percli refresh: choose the refresh flow from the login used (#4665)
+- [BUGFIX] UI: Panel editor: show pinned chart tooltips above the drawer (perses/shared#490)
+- [BUGFIX] UI: only render text content in table cell titles (perses/shared#465)
+- [BUGFIX] CUE schemas: support the variable format specifier syntax (perses/shared#449)
+- [BUGFIX] UI: Dashboard: roll back datasource edits when discarding changes (perses/shared#447)
+- [BUGFIX] UI: Datasource select: keep the default datasource when another datasource has the same name (perses/shared#446)
+- [BUGFIX] UI: Variables: insert the value as is when it contains a "$" sequence (perses/shared#441)
+- [DOC] Security: explain how the sign-up and the role bindings interact ([GHSA-4wxp-v7q3-fprr](https://github.com/perses/perses/security/advisories/GHSA-4wxp-v7q3-fprr))
+
+### Plugins improvements
+
+- [SECURITY] Canvas: only open node URLs using an allowed URL scheme (perses/plugins#925)
+- [BUGFIX] AlertManager: fix explorer cache invalidation, ungrouped table auto-expand, and group chip wrapping (perses/plugins#1011)
+- [BUGFIX] Prometheus: tick the Metrics Finder settings checkboxes when clicked (perses/plugins#994)
+- [BUGFIX] Loki: only migrate the Grafana queries of a Loki datasource (perses/plugins#990)
+- [BUGFIX] StatChart: pin sparkline to the bottom of the panel (perses/plugins#979)
+- [BUGFIX] Pyroscope: filter profile types by ID instead of name (perses/plugins#977)
+- [BUGFIX] Prometheus: keep group_left/group_right after an empty ignoring() (perses/plugins#974)
+- [BUGFIX] Prometheus: escape label values in metrics finder filters (perses/plugins#970)
+- [BUGFIX] TimeSeriesChart: match byName overrides exactly in the migration (perses/plugins#954)
+- [BUGFIX] Table: migrate thresholds whose base step has no value (perses/plugins#952)
+- [BUGFIX] AlertManager: restrict SilenceTable column names in the schema (perses/plugins#950)
+- [BUGFIX] Table: display a JSON query array result as table rows (perses/plugins#949)
+- [BUGFIX] Tempo: refetch TempoTraceQuery when a query variable changes (perses/plugins#948)
+- [BUGFIX] Pyroscope: retain the final timeline sample (perses/plugins#947)
+- [BUGFIX] JSON: fix plugin kind for dashboard as code Go SDK (perses/plugins#944)
+- [BUGFIX] AlertManager: fix silence table sorting and empty dedup labels (perses/plugins#942)
+- [BUGFIX] AlertManager: accept sortMode status in the AlertTable schema (perses/plugins#940)
+- [BUGFIX] PieChart: hide slice labels that do not fit (perses/plugins#907)
+- [BUGFIX] Explore: refetch the queries when Run Query is clicked with unchanged queries (perses/plugins#906)
+- [BUGFIX] Splunk: harden export parsing, job polling and missing values (perses/plugins#898)
+- [BUGFIX] PieChart: prevent automatic color collisions across queries (perses/plugins#892)
+
 ## 0.55.1 / 2026-11-02
 
 This patch release restricts the URL schemes allowed in dashboard links, panel links, table data links and trace panel
