@@ -311,7 +311,7 @@ func (e *oIDCEndpoint) auth(ctx echo.Context) error {
 //   - ultimately, generate a Perses user session with an access and refresh token
 func (e *oIDCEndpoint) codeExchange(ctx echo.Context) error {
 	marshalUserinfo := func(w http.ResponseWriter, r *http.Request, tokens *oidc.Tokens[*oidc.IDTokenClaims], state string, _ rp.RelyingParty, info *oidcUserInfo) {
-		redirectURI := decodeOAuthState(state)
+		redirectURI := decodeOAuthState(state, e.apiPrefix)
 
 		setCookie := func(cookie *http.Cookie) {
 			http.SetCookie(w, cookie)
