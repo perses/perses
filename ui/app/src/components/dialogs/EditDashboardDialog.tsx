@@ -12,7 +12,7 @@
 // limitations under the License.
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Alert, Autocomplete, Button, Chip, CircularProgress, Stack, TextField } from '@mui/material';
+import { Alert, Autocomplete, Button, CircularProgress, Stack, TextField } from '@mui/material';
 import type { DashboardResource } from '@perses-dev/client';
 import { Dialog, getResourceDisplayName, getResourceExtendedDisplayName, useSnackbar } from '@perses-dev/components';
 import type { Dispatch, DispatchWithoutAction, ReactElement } from 'react';
@@ -22,6 +22,7 @@ import { Controller, FormProvider, useForm } from 'react-hook-form';
 import { useDashboard, useUpdateDashboardMutation } from '../../model/dashboard-client';
 import type { EditDashboardInput, EditDashboardValidationType } from '../../validation';
 import { editDashboardDialogValidationSchema } from '../../validation';
+import { TagChip } from '../TagChip';
 
 interface EditDashboardDialogProps {
   project: string;
@@ -185,9 +186,7 @@ function EditDashboardForm(props: EditDashboardFormProps): ReactElement {
                     )
                   }
                   renderTags={(value, getTagProps) =>
-                    value.map((option, index) => (
-                      <Chip {...getTagProps({ index })} key={option} label={option} size="small" />
-                    ))
+                    value.map((option, index) => <TagChip {...getTagProps({ index })} key={option} label={option} />)
                   }
                   renderInput={(params) => {
                     const combinedInputProps = {

@@ -49,14 +49,23 @@ func generateSchemaDisjunction(ctx *cue.Context, schemas []LoadSchema) (schemaDi
 		return strings.Compare(a.Name, b.Name)
 	})
 
+	upgrader := apiCue.NewInstanceUpgrader()
 	for _, ls := range schemas {
 		// build instance for all schemas
-		inst := ctx.BuildInstance(ls.Instance, cue.InferBuiltins(true))
+		upgraded, err := upgrader.Upgrade(ls.Instance)
+		if err != nil {
+			return schemaDisjunction{}, fmt.Errorf("could not upgrade %s plugin schema: %w", ls.Name, err)
+		}
+		inst := ctx.BuildInstance(upgraded, cue.InferBuiltins(true))
 		if inst.Err() != nil {
 			return schemaDisjunction{}, fmt.Errorf("error while building instance %s: %w", ls.Name, inst.Err())
 		}
 
 		castExpr, err := apiCue.ValueToASTExpr(inst)
+		if err != nil {
+			return schemaDisjunction{}, fmt.Errorf("could not process %s plugin schema: %w", ls.Name, err)
+		}
+		castExpr, err = apiCue.ParseExpr(castExpr)
 		if err != nil {
 			return schemaDisjunction{}, fmt.Errorf("could not process %s plugin schema: %w", ls.Name, err)
 		}
@@ -197,8 +206,13 @@ func GenerateSchemaDefinitions(ctx *cue.Context, schemas []LoadSchema) (cue.Valu
 	})
 
 	result := ctx.CompileString("{}")
+	upgrader := apiCue.NewInstanceUpgrader()
 	for _, ls := range schemas {
-		value := ctx.BuildInstance(ls.Instance, cue.InferBuiltins(true))
+		upgraded, err := upgrader.Upgrade(ls.Instance)
+		if err != nil {
+			return cue.Value{}, fmt.Errorf("could not upgrade %s plugin schema: %w", ls.Name, err)
+		}
+		value := ctx.BuildInstance(upgraded, cue.InferBuiltins(true))
 		if value.Err() != nil {
 			return cue.Value{}, fmt.Errorf("unable to build instance %s: %w", ls.Name, value.Err())
 		}
@@ -206,6 +220,10 @@ func GenerateSchemaDefinitions(ctx *cue.Context, schemas []LoadSchema) (cue.Valu
 		expr, err := apiCue.ValueToASTExpr(value)
 		if err != nil {
 			return cue.Value{}, err
+		}
+		expr, err = apiCue.ParseExpr(expr)
+		if err != nil {
+			return cue.Value{}, fmt.Errorf("could not process %s plugin schema: %w", ls.Name, err)
 		}
 		result = result.FillPath(defPath, expr)
 	}

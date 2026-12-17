@@ -35,17 +35,37 @@ function renderCell(props: NameCellProps): ReturnType<typeof render> {
 const noop = (): void => {};
 
 describe('NameCell – Folder', () => {
-  it('renders the display name', () => {
+  it('renders the root folder name as a link', () => {
     renderCell({
       kind: 'Folder',
       depth: 0,
       displayName: 'My Folder',
       project: 'p',
       name: 'my-folder',
+      path: [],
       isOpen: false,
       onToggleExpanded: noop,
     });
-    expect(screen.getByText('My Folder')).toBeInTheDocument();
+
+    expect(screen.getByRole('link', { name: 'My Folder' })).toHaveAttribute('href', '/projects/p/folders/my-folder');
+  });
+
+  it('renders a nested folder link with encoded path segments', () => {
+    renderCell({
+      kind: 'Folder',
+      depth: 2,
+      displayName: '100% CPU',
+      project: 'p',
+      name: '100% CPU',
+      path: ['root', 'SRE / Ops'],
+      isOpen: false,
+      onToggleExpanded: noop,
+    });
+
+    expect(screen.getByRole('link', { name: '100% CPU' })).toHaveAttribute(
+      'href',
+      '/projects/p/folders/root/SRE%20%2F%20Ops/100%25%20CPU',
+    );
   });
 
   it('shows expand button with aria-expanded=false when closed', () => {
@@ -57,6 +77,7 @@ describe('NameCell – Folder', () => {
       name: 'f',
       isOpen: false,
       onToggleExpanded: noop,
+      path: [],
     });
     const button = screen.getByRole('button', { name: 'expand folder' });
     expect(button).toHaveAttribute('aria-expanded', 'false');
@@ -71,6 +92,7 @@ describe('NameCell – Folder', () => {
       name: 'f',
       isOpen: true,
       onToggleExpanded: noop,
+      path: [],
     });
     const button = screen.getByRole('button', { name: 'collapse folder' });
     expect(button).toHaveAttribute('aria-expanded', 'true');
@@ -86,6 +108,7 @@ describe('NameCell – Folder', () => {
       name: 'f',
       isOpen: false,
       onToggleExpanded: onToggle,
+      path: [],
     });
     fireEvent.click(screen.getByRole('button', { name: 'expand folder' }));
     expect(onToggle).toHaveBeenCalledTimes(1);
@@ -100,6 +123,7 @@ describe('NameCell – Folder', () => {
       name: 'f',
       isOpen: false,
       onToggleExpanded: noop,
+      path: ['root', 'parent'],
     });
     const box = container.firstChild as HTMLElement;
     expect(box).toHaveStyle({ paddingLeft: '48px' });
@@ -116,6 +140,7 @@ describe('NameCell – Dashboard', () => {
       name: 'my-dash',
       isOpen: false,
       onToggleExpanded: noop,
+      path: [],
     });
     const link = screen.getByRole('link', { name: 'My Dashboard' });
     expect(link).toBeInTheDocument();
@@ -131,6 +156,7 @@ describe('NameCell – Dashboard', () => {
       name: 'd',
       isOpen: false,
       onToggleExpanded: noop,
+      path: [],
     });
     const box = container.firstChild as HTMLElement;
     expect(box).toHaveStyle({ paddingLeft: '48px' });
@@ -147,6 +173,7 @@ describe('NameCell – NoItems', () => {
       name: '__no_items__',
       isOpen: false,
       onToggleExpanded: noop,
+      path: [],
     });
     expect(screen.getByText('No Items')).toBeInTheDocument();
   });
@@ -160,6 +187,7 @@ describe('NameCell – NoItems', () => {
       name: '__no_items__',
       isOpen: false,
       onToggleExpanded: noop,
+      path: ['root', 'parent'],
     });
     const box = container.firstChild as HTMLElement;
     expect(box).toHaveStyle({ paddingLeft: '72px' });

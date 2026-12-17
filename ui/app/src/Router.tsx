@@ -53,6 +53,7 @@ import DelegatedAuthnErrorView from './views/auth/DelegatedAuthnErrorView';
 import SignInView from './views/auth/SignInView';
 import SignUpView from './views/auth/SignUpView';
 import HomeView from './views/home/HomeView';
+import { parseFolderPath } from './views/projects/folders/folderPathUtil';
 
 // Other routes are lazy-loaded for code-splitting
 const ImportView = lazy(() => import('./views/import/ImportView'));
@@ -66,6 +67,7 @@ const ExploreView = lazy(() => import('./views/explore/ExploreView'));
 const CreateEphemeralDashboardView = lazy(() => import('./views/projects/dashboards/CreateEphemeralDashboardView'));
 const EphemeralDashboardView = lazy(() => import('./views/projects/dashboards/EphemeralDashboardView'));
 const ProfileView = lazy(() => import('./views/profile/ProfileView'));
+const FolderView = lazy(() => import('./views/projects/folders/FolderView'));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -174,6 +176,32 @@ const router = createBrowserRouter(
                       } satisfies PageTitleHandle,
                       element: <RequireEphemeralDashboardEnabled />,
                       children: [{ index: true, Component: EphemeralDashboardView }],
+                    },
+                    {
+                      path: 'folders',
+                      element: <Navigate to=".." replace />,
+                    },
+                    {
+                      path: 'folders/:rootFolder/*',
+                      Component: FolderView,
+                      handle: {
+                        title: ({ rootFolder }): string | undefined => {
+                          /**
+                           * React Router decodes route parameters,
+                           * making slashes inside folder names indistinguishable from path separators.
+                           * Read the encoded pathname to extract and decode the complete folder name.
+                           * Example: SRE / Ops
+                           */
+                          const { encodedName } = parseFolderPath(window.location.pathname);
+                          if (!encodedName) return rootFolder;
+
+                          try {
+                            return decodeURIComponent(encodedName);
+                          } catch {
+                            return rootFolder;
+                          }
+                        },
+                      } satisfies PageTitleHandle,
                     },
                     { path: ':tab', Component: ProjectView },
                   ],
