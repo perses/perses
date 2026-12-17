@@ -152,3 +152,36 @@ func TestOrphanReconciler_StopsOnCanceledContext(t *testing.T) {
 	require.ErrorIs(t, r.Execute(ctx, func() {}), context.Canceled)
 	assert.Empty(t, fake.deletes)
 }
+
+// cancelOnDeleteService cancels the provided context the first time
+// DeleteForDiscovery is called, simulating a shutdown that lands mid-loop after
+// the initial List. It records every delete so the test can assert the loop
+// stopped rather than draining all orphans.
+type cancelOnDeleteService struct {
+	*fakeService
+	cancel context.CancelFunc
+}
+
+func (f *cancelOnDeleteService) DeleteForDiscovery(name string) error {
+	err := f.fakeService.DeleteForDiscovery(name)
+	f.cancel()
+	return err
+}
+
+// Cancellation that lands after the initial List, between deletions, must stop
+// the loop: exactly one orphan is deleted even though several are past grace.
+func TestOrphanReconciler_StopsMidLoopOnCancel(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0).UTC()
+	grace := time.Minute
+	fake := newFakeService(
+		ownedAt("ds-orphan-1", "gone", now.Add(-2*grace)),
+		ownedAt("ds-orphan-2", "gone", now.Add(-2*grace)),
+		ownedAt("ds-orphan-3", "gone", now.Add(-2*grace)),
+	)
+	ctx, cancel := context.WithCancel(context.Background())
+	svc := &cancelOnDeleteService{fakeService: fake, cancel: cancel}
+	r := newOrphanReconciler(svc, map[string]struct{}{}, grace, &fakeClock{now: now})
+
+	require.ErrorIs(t, r.Execute(ctx, func() {}), context.Canceled)
+	assert.Len(t, fake.deletes, 1, "the loop must stop after the first delete once cancelled")
+}

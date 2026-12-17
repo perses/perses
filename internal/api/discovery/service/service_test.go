@@ -627,6 +627,53 @@ func TestApply_StopsWhenContextIsCanceled(t *testing.T) {
 	assert.Empty(t, fake.store)
 }
 
+// A cancelled context with an empty discovery result must still bail out: the
+// entities loop never runs (so its own check is skipped), so Apply must guard
+// before the stale sweep and never delete.
+func TestApply_CanceledContextWithEmptyEntitiesSkipsSweep(t *testing.T) {
+	clock := &fakeClock{now: time.Unix(1_700_000_000, 0).UTC()}
+	// A stale owned datasource that the sweep would delete if it ran.
+	stale := storeEntityAt("ds-stale", "kube-prod", clock.now.Add(-10*grace))
+	fake := newFakeService(stale)
+	svc := newService(t, fake, kubeSource(), clock, "kube-prod")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	require.ErrorIs(t, svc.Apply(ctx, nil), context.Canceled)
+	assert.Empty(t, fake.deletes, "a cancelled context must not run the stale sweep")
+	assert.Contains(t, fake.store, "ds-stale", "the stale datasource must survive a cancelled apply")
+}
+
+// Cancellation that lands between deletions inside the sweep must stop the loop:
+// exactly one stale datasource is deleted even though several are past grace.
+func TestApply_StopsSweepMidLoopOnCancel(t *testing.T) {
+	clock := &fakeClock{now: time.Unix(1_700_000_000, 0).UTC()}
+	fake := newFakeService(
+		storeEntityAt("ds-stale-1", "kube-prod", clock.now.Add(-10*grace)),
+		storeEntityAt("ds-stale-2", "kube-prod", clock.now.Add(-10*grace)),
+		storeEntityAt("ds-stale-3", "kube-prod", clock.now.Add(-10*grace)),
+	)
+	ctx, cancel := context.WithCancel(context.Background())
+	svc := newService(t, &cancelOnDeleteService{fakeGlobalDatasourceService: fake, cancel: cancel}, kubeSource(), clock, "kube-prod")
+
+	// Empty cycle → every owned datasource is stale and eligible for the sweep.
+	require.ErrorIs(t, svc.Apply(ctx, nil), context.Canceled)
+	assert.Len(t, fake.deletes, 1, "the sweep must stop after the first delete once cancelled")
+}
+
+// cancelOnDeleteService cancels the provided context the first time
+// DeleteForDiscovery is called, simulating a shutdown that lands mid-sweep.
+type cancelOnDeleteService struct {
+	*fakeGlobalDatasourceService
+	cancel context.CancelFunc
+}
+
+func (f *cancelOnDeleteService) DeleteForDiscovery(name string) error {
+	err := f.fakeGlobalDatasourceService.DeleteForDiscovery(name)
+	f.cancel()
+	return err
+}
+
 // failingExistingService fails Get and UpdateForDiscovery, the two calls Apply
 // makes when a datasource already exists, each for one datasource.
 type failingExistingService struct {

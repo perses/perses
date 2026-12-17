@@ -82,6 +82,11 @@ func (r *orphanReconciler) Execute(ctx context.Context, _ context.CancelFunc) er
 	now := r.clock.Now()
 	var errs []error
 	for _, ds := range all {
+		if err := ctx.Err(); err != nil {
+			// Stop issuing deletes once cancellation (e.g. shutdown) is signalled;
+			// the remaining orphans are handled on the next run.
+			return errors.Join(append(errs, err)...)
+		}
 		disc := ds.Source.GetDiscovery()
 		if disc == nil {
 			// Not discovery-owned (API/UI/DaC/provisioned) — never touched.

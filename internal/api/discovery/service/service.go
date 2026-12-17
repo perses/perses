@@ -82,6 +82,12 @@ type ApplyService struct {
 }
 
 func (a *ApplyService) Apply(ctx context.Context, entities []*v1.GlobalDatasource) error {
+	if err := ctx.Err(); err != nil {
+		// Bail out before any read or delete when cancellation is already
+		// signalled — an empty discovery result would otherwise skip the loop's
+		// own check and still run the stale sweep.
+		return err
+	}
 	var errs []error
 	now := a.clock.Now()
 	// seen holds every name produced by this cycle, populated right after Flatten
@@ -159,21 +165,31 @@ func (a *ApplyService) Apply(ctx context.Context, entities []*v1.GlobalDatasourc
 		}
 	}
 
-	errs = append(errs, a.sweepStale(seen, now))
+	errs = append(errs, a.sweepStale(ctx, seen, now))
 	return errors.Join(errs...)
 }
 
 // sweepStale deletes the datasources owned by this discovery that it no longer
 // produces, once they are past the grace period. It never deletes a datasource
 // with a zero lastSeen (adopted but not yet refreshed) and tolerates a NotFound
-// from a racing replica that already deleted the same row.
-func (a *ApplyService) sweepStale(seen map[string]struct{}, now time.Time) error {
+// from a racing replica that already deleted the same row. It honours ctx
+// cancellation before listing and between deletions so a shutdown stops the
+// sweep promptly.
+func (a *ApplyService) sweepStale(ctx context.Context, seen map[string]struct{}, now time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	owned, err := a.svc.List(a.discoverySource.Name)
 	if err != nil {
 		return fmt.Errorf("discovery %q: listing owned datasources: %w", a.discoverySource.Name, err)
 	}
 	var errs []error
 	for _, ds := range owned {
+		if err := ctx.Err(); err != nil {
+			// Stop deleting once cancellation (e.g. shutdown) is signalled; the
+			// remaining stale datasources are handled on the next cycle.
+			return errors.Join(append(errs, err)...)
+		}
 		if _, stillSeen := seen[ds.Metadata.Name]; stillSeen {
 			continue
 		}
