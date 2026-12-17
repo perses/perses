@@ -77,20 +77,69 @@ func (d *Dashboard) validate() error {
 	return verifyAndSetJSONReferences(d.Spec.Layouts, d.Spec.Panels)
 }
 
+const gridColumns = 24
+
 // verifyAndSetJSONRef will check that each JSON Reference are pointing to an existing object and will set the related pointer in the JSONRef.Object
 func verifyAndSetJSONReferences(layouts []dashboardSpec.Layout, panels map[string]*dashboardSpec.Panel) error {
-	for _, layout := range layouts {
+	referenced := make(map[string]bool)
+	for li, layout := range layouts {
 		switch spec := layout.Spec.(type) {
 		case *dashboardSpec.GridLayoutSpec:
-			for _, item := range spec.Items {
-				if err := checkAndSetRef(item.Content, panels); err != nil {
+			if err := validateGridItems(spec.Items, panels, referenced, fmt.Sprintf("layouts[%d].spec.items", li)); err != nil {
+				return err
+			}
+		case *dashboardSpec.TabLayoutSpec:
+			for ti, tab := range spec.Tabs {
+				if err := validateGridItems(tab.Items, panels, referenced, fmt.Sprintf("layouts[%d].spec.tabs[%d].items", li, ti)); err != nil {
 					return err
 				}
 			}
-
+		}
+	}
+	for name := range panels {
+		if !referenced[name] {
+			return fmt.Errorf("panel %q is not used in any layout", name)
 		}
 	}
 	return nil
+}
+
+func validateGridItems(items []dashboardSpec.GridItem, panels map[string]*dashboardSpec.Panel, referenced map[string]bool, path string) error {
+	for i, item := range items {
+		if item.Width <= 0 {
+			return fmt.Errorf("%s[%d].width must be greater than 0", path, i)
+		}
+		if item.Height <= 0 {
+			return fmt.Errorf("%s[%d].height must be greater than 0", path, i)
+		}
+		if item.X < 0 {
+			return fmt.Errorf("%s[%d].x must be greater than or equal to 0", path, i)
+		}
+		if item.Y < 0 {
+			return fmt.Errorf("%s[%d].y must be greater than or equal to 0", path, i)
+		}
+		if item.X+item.Width > gridColumns {
+			return fmt.Errorf("%s[%d] extends past the %d-column grid", path, i, gridColumns)
+		}
+		if err := checkAndSetRef(item.Content, panels); err != nil {
+			return err
+		}
+		if len(item.Content.Path) == 3 {
+			referenced[item.Content.Path[2]] = true
+		}
+	}
+	for i := 0; i < len(items); i++ {
+		for j := i + 1; j < len(items); j++ {
+			if gridItemsOverlap(items[i], items[j]) {
+				return fmt.Errorf("%s[%d] and %s[%d] overlap", path, i, path, j)
+			}
+		}
+	}
+	return nil
+}
+
+func gridItemsOverlap(a, b dashboardSpec.GridItem) bool {
+	return a.X < b.X+b.Width && b.X < a.X+a.Width && a.Y < b.Y+b.Height && b.Y < a.Y+a.Height
 }
 
 func checkAndSetRef(ref *commonSpec.JSONRef, panels map[string]*dashboardSpec.Panel) error {
