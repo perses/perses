@@ -8,6 +8,8 @@ earlier in order to unlock the development of the plugins as we need to upgrade 
 You might find un-consistencies between this early version of Perses and the documentation. If you don't want to bother
 with these inconsistencies, please wait for the next alpha release or the beta release.
 
+### Core & UI
+
 - [FEATURE] Add dedicated folder view (#4771)
 - [FEATURE] Color dashboard tags from the tag name (#4849)
 - [FEATURE] RBAC: grant a role to every user with the wildcard subject "*" (#4701)
@@ -91,6 +93,56 @@ with these inconsistencies, please wait for the next alpha release or the beta r
 - [DOC] Grafana migration: explain how to replace the regex of a variable (#4556)
 - [DOC] Fix relative links in the v0.55.0 upgrade guide (#4602)
 - [DOC] docs: clarify README overview and link to datasources docs (#4591)
+
+### Plugins improvements
+
+- [SECURITY] Canvas: only open node URLs using an allowed URL scheme (perses/plugins#925)
+- [SECURITY] TraceTable, TracingGanttChart: only follow trace panel links using an allowed URL scheme (perses/plugins#912)
+- [FEATURE] Canvas: generate graphs from query data (perses/plugins#891)
+- [FEATURE] Canvas: add edge color scheme and node-size scaling (perses/plugins#921)
+- [FEATURE] HeatMapChart: display exemplars as diamond markers (perses/plugins#876)
+- [FEATURE] OpenSearch: add SQL, Lucene and Query DSL query languages (perses/plugins#840)
+- [FEATURE] Prometheus: create point annotations and split annotations at the gaps of a series (perses/plugins#930)
+- [FEATURE] Prometheus: per-query exemplars toggle (perses/plugins#877)
+- [FEATURE] Table: allow table column values to be rendered as tags (perses/plugins#976)
+- [FEATURE] TimeSeriesChart: center the Y axis on zero (perses/plugins#959)
+- [FEATURE] TracingGanttChart: show span events in the timeline (perses/plugins#967)
+- [FEATURE] TracingGanttChart: add item actions (perses/plugins#882)
+- [ENHANCEMENT] Enable React Compiler for all plugins (perses/plugins#878)
+- [ENHANCEMENT] Canvas: rework pan/zoom and add on-screen zoom (perses/plugins#922)
+- [ENHANCEMENT] Canvas: improve UX with new tooltips and legend display (perses/plugins#858)
+- [ENHANCEMENT] FlameChart: keep flame graphs readable on deep profiles (perses/plugins#962)
+- [BUGFIX] AlertManager: restrict SilenceTable column names in the schema (perses/plugins#950)
+- [BUGFIX] AlertManager: fix silence table sorting and empty dedup labels (perses/plugins#942)
+- [BUGFIX] AlertManager: accept sortMode status in the AlertTable schema (perses/plugins#940)
+- [BUGFIX] Explore: refetch the queries when Run Query is clicked with unchanged queries (perses/plugins#906)
+- [BUGFIX] GaugeChart: handle NaN values (perses/plugins#883)
+- [BUGFIX] HeatMapChart: fix axis labels, tooltip time zone, cell alignment and SDK log base (perses/plugins#978)
+- [BUGFIX] JSON: fix plugin kind for dashboard as code Go SDK (perses/plugins#944)
+- [BUGFIX] PieChart: prevent automatic color collisions across queries (perses/plugins#892)
+- [BUGFIX] PieChart: hide slice labels that do not fit (perses/plugins#907)
+- [BUGFIX] PieChart, FlameChart: import ECharts' format from echarts/core (perses/plugins#893)
+- [BUGFIX] Prometheus: escape label values in metrics finder filters (perses/plugins#970)
+- [BUGFIX] Prometheus: keep group_left/group_right after an empty ignoring() (perses/plugins#974)
+- [BUGFIX] Prometheus: throw when a query is answered with an error body (perses/plugins#899)
+- [BUGFIX] Prometheus: re-run queries when a Min Step variable changes (perses/plugins#896)
+- [BUGFIX] Pyroscope: filter profile types by ID instead of name (perses/plugins#977)
+- [BUGFIX] Pyroscope: retain the final timeline sample (perses/plugins#947)
+- [BUGFIX] Splunk: harden export parsing, job polling and missing values (perses/plugins#898)
+- [BUGFIX] Splunk: share react-dom and emotion with the host application (perses/plugins#903)
+- [BUGFIX] Table: migrate thresholds whose base step has no value (perses/plugins#952)
+- [BUGFIX] Table: display a JSON query array result as table rows (perses/plugins#949)
+- [BUGFIX] Tempo: refetch TempoTraceQuery when a query variable changes (perses/plugins#948)
+- [BUGFIX] TimeSeriesChart: match byName overrides exactly in the migration (perses/plugins#954)
+- [BUGFIX] TimeSeriesChart: fix cropped labels when multiple Y axis are set (perses/plugins#837)
+- [BREAKINGCHANGE] Add support for React 19+ (perses/plugins#889)
+- [BREAKINGCHANGE] Bump the shared libraries and fix the breaking changes of TanStack v5, Immer v11 and ECharts v6 (perses/plugins#915)
+- [BREAKINGCHANGE] Jaeger: use the Jaeger API v3 to support Jaeger 2.21+ (perses/plugins#870)
+- [BREAKINGCHANGE] Markdown: add option to enable HTML rendering (perses/plugins#905)
+- [BREAKINGCHANGE] Pyroscope: use metadata-backed Series for service discovery (perses/plugins#923)
+- [DOC] AlertManager: add plugin documentation (perses/plugins#934)
+- [DOC] Canvas: add plugin documentation (perses/plugins#960)
+- [DOC] Jaeger: document that Jaeger 1.x is not supported (perses/plugins#894)
 
 ## 0.55.0 / 2026-10-21
 
