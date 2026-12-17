@@ -83,9 +83,8 @@ type ApplyService struct {
 
 func (a *ApplyService) Apply(ctx context.Context, entities []*v1.GlobalDatasource) error {
 	if err := ctx.Err(); err != nil {
-		// Bail out before any read or delete when cancellation is already
-		// signalled — an empty discovery result would otherwise skip the loop's
-		// own check and still run the stale sweep.
+		// Bail out before the sweep: an empty entities slice skips the loop's own
+		// cancellation check below.
 		return err
 	}
 	var errs []error
@@ -134,14 +133,8 @@ func (a *ApplyService) Apply(ctx context.Context, entities []*v1.GlobalDatasourc
 			// stamp the source so it is managed going forward.
 			logrus.Infof("adopting globaldatasource %q: stamping discovery source %q (%s)", entity.Metadata.Name, a.discoverySource.Name, a.discoverySource.Type)
 		case existingDiscovery.Name == a.discoverySource.Name:
-			// Already owned by this discovery. Skip the write when nothing changed
-			// and the stored lastSeen is still recent, so a steady-state cycle does
-			// not rewrite every datasource (and does not bump its Version). recent is
-			// capped at the refresh interval (gracePeriod / 2) so a still-discovered
-			// datasource is refreshed at least once per interval and its lastSeen can
-			// never ride up to the grace threshold.
 			recent := a.gracePeriod / 2
-			if specEqual(existing, entity) && !existingDiscovery.LastSeen.IsZero() && now.Sub(existingDiscovery.LastSeen) < recent {
+			if a.isNoOp(existing, entity) && !existingDiscovery.LastSeen.IsZero() && now.Sub(existingDiscovery.LastSeen) < recent {
 				continue
 			}
 		default:
@@ -170,11 +163,7 @@ func (a *ApplyService) Apply(ctx context.Context, entities []*v1.GlobalDatasourc
 }
 
 // sweepStale deletes the datasources owned by this discovery that it no longer
-// produces, once they are past the grace period. It never deletes a datasource
-// with a zero lastSeen (adopted but not yet refreshed) and tolerates a NotFound
-// from a racing replica that already deleted the same row. It honours ctx
-// cancellation before listing and between deletions so a shutdown stops the
-// sweep promptly.
+// produces, once they are past the grace period.
 func (a *ApplyService) sweepStale(ctx context.Context, seen map[string]struct{}, now time.Time) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -186,8 +175,7 @@ func (a *ApplyService) sweepStale(ctx context.Context, seen map[string]struct{},
 	var errs []error
 	for _, ds := range owned {
 		if err := ctx.Err(); err != nil {
-			// Stop deleting once cancellation (e.g. shutdown) is signalled; the
-			// remaining stale datasources are handled on the next cycle.
+			// Stop deleting on cancellation; the rest is handled next cycle.
 			return errors.Join(append(errs, err)...)
 		}
 		if _, stillSeen := seen[ds.Metadata.Name]; stillSeen {
@@ -211,10 +199,24 @@ func (a *ApplyService) sweepStale(ctx context.Context, seen map[string]struct{},
 	return errors.Join(errs...)
 }
 
-// specEqual reports whether two datasources carry the same Spec. The comparison
-// is a deep equality on the full Spec so any plugin-config change (e.g. a URL)
-// is detected. LastSeen lives in Source, not Spec, so a lastSeen-only refresh is
-// not mistaken for a spec change.
+// isNoOp reports whether re-applying entity over existing would change nothing
+// observable, so the write (and its Version bump) can be skipped.
+func (a *ApplyService) isNoOp(existing, entity *v1.GlobalDatasource) bool {
+	existingDiscovery := existing.Source.GetDiscovery()
+	if existingDiscovery == nil || existingDiscovery.Type != a.discoverySource.Type {
+		return false
+	}
+	return specEqual(existing, entity) && tagsEqual(existing, entity)
+}
+
+// tagsEqual reports whether two datasources carry the same metadata tags. Tags
+// are discovery-producible, so a tag-only change must not be skipped as a no-op.
+func tagsEqual(a, b *v1.GlobalDatasource) bool {
+	return reflect.DeepEqual(a.Metadata.Tags, b.Metadata.Tags)
+}
+
+// specEqual reports whether two datasources carry the same Spec, via deep
+// equality so any plugin-config change (e.g. a URL) is detected.
 func specEqual(a, b *v1.GlobalDatasource) bool {
 	return reflect.DeepEqual(a.Spec, b.Spec)
 }

@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/perses/common/set"
 	"github.com/perses/perses/internal/api/authorization"
 	databaseFile "github.com/perses/perses/internal/api/database/file"
 	databaseModel "github.com/perses/perses/internal/api/database/model"
@@ -223,6 +224,42 @@ func TestApply_RefreshesWhenUnchangedButStale(t *testing.T) {
 	clock.advance(refresh + time.Second)
 	require.NoError(t, svc.Apply(context.Background(), []*v1.GlobalDatasource{makeEntity("ds-a1")}))
 	assert.True(t, fake.store["ds-a1"].Source.Discovery.LastSeen.After(firstSeen), "lastSeen refreshed once past recent")
+}
+
+// A tag-only change (same spec, recent lastSeen) must NOT be skipped as a no-op:
+// discovery-producible tags are mutable metadata and must be written through.
+func TestApply_WritesTagOnlyChange(t *testing.T) {
+	clock := &fakeClock{now: time.Unix(1_700_000_000, 0).UTC()}
+	fake := newFakeService()
+	svc := newService(t, fake, kubeSource(), clock, "kube-prod")
+
+	tagged := makeEntity("ds-a1")
+	tagged.Metadata.Tags = set.New("env:prod")
+	require.NoError(t, svc.Apply(context.Background(), []*v1.GlobalDatasource{tagged}))
+	require.Equal(t, set.New("env:prod"), fake.store["ds-a1"].Metadata.Tags)
+
+	// Re-apply within recent with a changed tag set and an unchanged spec: the
+	// no-op skip must not fire, so the new tags are persisted.
+	clock.advance(refresh / 2)
+	retagged := makeEntity("ds-a1")
+	retagged.Metadata.Tags = set.New("env:staging")
+	require.NoError(t, svc.Apply(context.Background(), []*v1.GlobalDatasource{retagged}))
+	assert.Equal(t, set.New("env:staging"), fake.store["ds-a1"].Metadata.Tags, "a tag-only change must be written, not skipped")
+}
+
+// A discovery-type switch on a same-named discovery (same spec, same tags,
+// recent lastSeen) must NOT be skipped as a no-op: the stored discovery type
+// must follow the live owner so discovery_type queries return the right type.
+func TestApply_WritesDiscoveryTypeSwitch(t *testing.T) {
+	clock := &fakeClock{now: time.Unix(1_700_000_000, 0).UTC()}
+	// Stored as kubernetes, last seen a moment ago (recent).
+	existing := storeEntityAt("ds-a1", "sd", clock.now.Add(-time.Second))
+	fake := newFakeService(existing)
+	// A same-named HTTP discovery re-applies the identical spec within recent.
+	svc := newService(t, fake, v1.DiscoverySource{Name: "sd", Type: v1.DiscoveryTypeHTTP}, clock, "sd")
+
+	require.NoError(t, svc.Apply(context.Background(), []*v1.GlobalDatasource{makeEntity("ds-a1")}))
+	assert.Equal(t, v1.DiscoveryTypeHTTP, fake.store["ds-a1"].Source.Discovery.Type, "a discovery-type switch must be written, not skipped")
 }
 
 // #3 — Across many ticks and two replicas, a still-discovered datasource's
