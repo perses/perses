@@ -123,5 +123,15 @@
   },
   "timezone": "",
   "title": "Tabs",
-  "uid": "test"
+  "uid": "test",
+  "persesTabs": [
+    {
+      "title": "Tab 1",
+      "firstRow": 1
+    },
+    {
+      "title": "Tab 2",
+      "firstRow": 2
+    }
+  ]
 }
