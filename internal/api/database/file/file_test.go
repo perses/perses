@@ -20,12 +20,16 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	databaseModel "github.com/perses/perses/internal/api/database/model"
 	"github.com/perses/perses/internal/api/interface/v1/project"
 	"github.com/perses/perses/pkg/model/api/config"
 	modelV1 "github.com/perses/perses/pkg/model/api/v1"
+	datasourceSpec "github.com/perses/spec/go/datasource"
+	"github.com/perses/spec/go/plugin"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func removeAllFiles(t *testing.T) {
@@ -170,6 +174,44 @@ func TestDAO_Delete(t *testing.T) {
 	assert.NoError(t, d.Delete(modelV1.KindProject, projectEntity.GetMetadata()))
 	result := &modelV1.Project{}
 	assert.True(t, databaseModel.IsKeyNotFound(d.Get(modelV1.KindProject, projectEntity.GetMetadata(), result)))
+	removeAllFiles(t)
+}
+
+// expectedLastSeenString marshals t the way the globaldatasource DAO does when
+// building the conditional-delete predicate (json.Marshal then strip quotes).
+func expectedLastSeenString(t time.Time) string {
+	b, _ := json.Marshal(t)
+	return string(b[1 : len(b)-1])
+}
+
+func TestDAO_DeleteIfJSONFieldEquals(t *testing.T) {
+	const path = "source.discovery.last_seen"
+	lastSeen := time.Unix(1_700_000_000, 123_456_789).UTC()
+	newDatasource := func() *modelV1.GlobalDatasource {
+		return &modelV1.GlobalDatasource{
+			Kind:     modelV1.KindGlobalDatasource,
+			Metadata: modelV1.Metadata{Name: "ds-a1"},
+			Spec:     datasourceSpec.Spec{Plugin: plugin.Plugin{Kind: "PrometheusDatasource"}},
+			Source: &modelV1.Source{
+				Discovery: &modelV1.DiscoverySource{Name: "kube-prod", Type: modelV1.DiscoveryTypeKubernetes, LastSeen: lastSeen},
+			},
+		}
+	}
+	meta := modelV1.NewMetadata("ds-a1")
+
+	// Mismatch → no-op, row survives.
+	d := newDAO()
+	require.NoError(t, d.Create(newDatasource()))
+	err := d.DeleteIfJSONFieldEquals(modelV1.KindGlobalDatasource, meta, path, expectedLastSeenString(lastSeen.Add(time.Second)))
+	require.True(t, databaseModel.IsKeyNotFound(err), "a mismatched field must report NotFound")
+	require.NoError(t, d.Get(modelV1.KindGlobalDatasource, meta, &modelV1.GlobalDatasource{}), "the row must survive a mismatch")
+
+	// Exact match → deletes.
+	require.NoError(t, d.DeleteIfJSONFieldEquals(modelV1.KindGlobalDatasource, meta, path, expectedLastSeenString(lastSeen)))
+	require.True(t, databaseModel.IsKeyNotFound(d.Get(modelV1.KindGlobalDatasource, meta, &modelV1.GlobalDatasource{})), "the row must be gone after a match")
+
+	// Missing row → NotFound.
+	require.True(t, databaseModel.IsKeyNotFound(d.DeleteIfJSONFieldEquals(modelV1.KindGlobalDatasource, meta, path, expectedLastSeenString(lastSeen))))
 	removeAllFiles(t)
 }
 

@@ -14,10 +14,16 @@
 package globaldatasource
 
 import (
+	"encoding/json"
+	"fmt"
+	"time"
+
 	databaseModel "github.com/perses/perses/internal/api/database/model"
 	"github.com/perses/perses/internal/api/interface/v1/globaldatasource"
 	v1 "github.com/perses/perses/pkg/model/api/v1"
 )
+
+const discoveryLastSeenPath = "source.discovery.last_seen"
 
 type dao struct {
 	globaldatasource.DAO
@@ -42,6 +48,23 @@ func (d *dao) Update(entity *v1.GlobalDatasource) error {
 
 func (d *dao) Delete(name string) error {
 	return d.client.Delete(d.kind, v1.NewMetadata(name))
+}
+
+// DeleteForDiscoveryIf deletes name only if the stored discovery last_seen still
+// equals expectedLastSeen, matched as the exact stored string. A zero value is
+// rejected (omitempty: absent from the document, and never deleted by callers).
+func (d *dao) DeleteForDiscoveryIf(name string, expectedLastSeen time.Time) error {
+	if expectedLastSeen.IsZero() {
+		return fmt.Errorf("refusing to conditionally delete %q on a zero last_seen", name)
+	}
+	marshalled, err := json.Marshal(expectedLastSeen)
+	if err != nil {
+		return err
+	}
+	// Strip the surrounding JSON string quotes so the value matches the unquoted
+	// form both backends compare against (SQL JSON_UNQUOTE / gjson String()).
+	expected := string(marshalled[1 : len(marshalled)-1])
+	return d.client.DeleteIfJSONFieldEquals(d.kind, v1.NewMetadata(name), discoveryLastSeenPath, expected)
 }
 
 func (d *dao) Get(name string) (*v1.GlobalDatasource, error) {

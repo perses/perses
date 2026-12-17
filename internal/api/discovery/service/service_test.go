@@ -53,7 +53,7 @@ type fakeGlobalDatasourceService struct {
 	// listErr, when set, makes List fail — used to assert the stale sweep folds
 	// the error instead of deleting on a partial view.
 	listErr error
-	// deletes records the names passed to DeleteForDiscovery, in order.
+	// deletes records the names passed to DeleteForDiscoveryIf, in order.
 	deletes []string
 }
 
@@ -102,9 +102,15 @@ func (f *fakeGlobalDatasourceService) UpdateForDiscovery(entity *v1.GlobalDataso
 	return entity, nil
 }
 
-func (f *fakeGlobalDatasourceService) DeleteForDiscovery(name string) error {
+func (f *fakeGlobalDatasourceService) DeleteForDiscoveryIf(name string, expectedLastSeen time.Time) error {
 	f.deletes = append(f.deletes, name)
-	if _, exists := f.store[name]; !exists {
+	ds, exists := f.store[name]
+	if !exists {
+		return &databaseModel.Error{Code: databaseModel.ErrorCodeNotFound, Key: name}
+	}
+	disc := ds.Source.GetDiscovery()
+	if disc == nil || !disc.LastSeen.Equal(expectedLastSeen) {
+		// Condition miss: the row was adopted/refreshed since it was listed.
 		return &databaseModel.Error{Code: databaseModel.ErrorCodeNotFound, Key: name}
 	}
 	delete(f.store, name)
@@ -308,7 +314,7 @@ func TestApply_StaleDeleteToleratesNotFound(t *testing.T) {
 	clock := &fakeClock{now: time.Unix(1_700_000_000, 0).UTC()}
 	stale := storeEntityAt("ds-stale", "kube-prod", clock.now.Add(-10*grace))
 	fake := newFakeService(stale)
-	// notFoundOnDelete removes the row before DeleteForDiscovery runs, so the
+	// notFoundOnDelete removes the row before DeleteForDiscoveryIf runs, so the
 	// delete returns NotFound exactly as a racing replica would observe.
 	racing := &notFoundOnDeleteService{fakeGlobalDatasourceService: fake}
 	svc := newService(t, racing, kubeSource(), clock, "kube-prod")
@@ -316,14 +322,50 @@ func TestApply_StaleDeleteToleratesNotFound(t *testing.T) {
 	require.NoError(t, svc.Apply(context.Background(), nil), "NotFound on a racing delete must be ignored")
 }
 
-// notFoundOnDeleteService makes DeleteForDiscovery always report NotFound,
+// notFoundOnDeleteService makes DeleteForDiscoveryIf always report NotFound,
 // mimicking a replica that lost the delete race.
 type notFoundOnDeleteService struct {
 	*fakeGlobalDatasourceService
 }
 
-func (f *notFoundOnDeleteService) DeleteForDiscovery(name string) error {
+func (f *notFoundOnDeleteService) DeleteForDiscoveryIf(name string, _ time.Time) error {
 	return &databaseModel.Error{Code: databaseModel.ErrorCodeNotFound, Key: name}
+}
+
+// racingRefreshService simulates a concurrent replica that adopts/refreshes the
+// row (bumping its last_seen) between the sweep's List and its conditional
+// delete. The conditional delete must then observe the mismatch and leave the
+// now-live row in place.
+type racingRefreshService struct {
+	*fakeGlobalDatasourceService
+	name    string
+	newSeen time.Time
+}
+
+func (f *racingRefreshService) DeleteForDiscoveryIf(name string, expectedLastSeen time.Time) error {
+	if name == f.name {
+		// Another replica refreshed the row after this replica listed it.
+		if ds, ok := f.store[name]; ok {
+			ds.Source.Discovery.LastSeen = f.newSeen
+		}
+	}
+	return f.fakeGlobalDatasourceService.DeleteForDiscoveryIf(name, expectedLastSeen)
+}
+
+// The conditional delete must not remove a row that another replica refreshed
+// after it was listed: the bumped last_seen no longer matches the snapshot, so
+// the delete is a tolerated no-op and the live row survives.
+func TestApply_ConditionalDeleteSkipsRacingRefresh(t *testing.T) {
+	clock := &fakeClock{now: time.Unix(1_700_000_000, 0).UTC()}
+	// Stale from this replica's point of view (listed as last seen long ago).
+	stale := storeEntityAt("ds-stale", "kube-prod", clock.now.Add(-10*grace))
+	fake := newFakeService(stale)
+	// Between the list and the delete, replica B refreshes it to "now".
+	racing := &racingRefreshService{fakeGlobalDatasourceService: fake, name: "ds-stale", newSeen: clock.now}
+	svc := newService(t, racing, kubeSource(), clock, "kube-prod")
+
+	require.NoError(t, svc.Apply(context.Background(), nil), "a racing refresh must be tolerated, not errored")
+	assert.Contains(t, fake.store, "ds-stale", "the row another replica refreshed must survive the conditional delete")
 }
 
 // #5 — Missing from the cycle but still within grace → kept.
@@ -626,6 +668,35 @@ func TestApply_RealService_SwitchDiscoveryType(t *testing.T) {
 	assert.Equal(t, v1.DiscoveryTypeHTTP, got.Source.Discovery.Type, "re-apply must update the stored discovery type via UpdateForDiscovery")
 }
 
+// TestApply_RealService_ConditionalDeleteRoundTrip exercises the conditional
+// delete end-to-end against the real file-backed service. It is the guard for
+// the timestamp-string round-trip: DeleteForDiscoveryIf marshals the observed
+// time and the backend compares it to the stored last_seen, so a mismatch here
+// would silently turn every conditional delete into a no-op. A wrong timestamp
+// must NOT delete; the exact stored timestamp MUST delete.
+func TestApply_RealService_ConditionalDeleteRoundTrip(t *testing.T) {
+	clock := &fakeClock{now: time.Unix(1_700_000_000, 123_456_789).UTC()}
+	realSvc := newRealGlobalDatasourceService(t)
+	svc := newService(t, NewGlobalDatasourceBackend(realSvc), kubeSource(), clock, "kube-prod")
+
+	require.NoError(t, svc.Apply(context.Background(), []*v1.GlobalDatasource{realEntity("ds-a1")}))
+	stored, err := realSvc.Get(apiInterface.Parameters{Name: "ds-a1"})
+	require.NoError(t, err)
+	storedSeen := stored.Source.Discovery.LastSeen
+
+	// Wrong timestamp → condition miss → NotFound, row survives.
+	err = realSvc.DeleteForDiscoveryIf("ds-a1", storedSeen.Add(time.Second))
+	require.Error(t, err)
+	require.True(t, databaseModel.IsKeyNotFound(err), "a stale-snapshot delete must report NotFound")
+	_, err = realSvc.Get(apiInterface.Parameters{Name: "ds-a1"})
+	require.NoError(t, err, "the row must survive a conditional delete with a mismatched timestamp")
+
+	// Exact stored timestamp → match → deletes.
+	require.NoError(t, realSvc.DeleteForDiscoveryIf("ds-a1", storedSeen))
+	_, err = realSvc.Get(apiInterface.Parameters{Name: "ds-a1"})
+	require.True(t, databaseModel.IsKeyNotFound(err), "the row must be gone after a matching conditional delete")
+}
+
 // failingCreateService fails CreateForDiscovery for a single datasource.
 type failingCreateService struct {
 	*fakeGlobalDatasourceService
@@ -699,14 +770,14 @@ func TestApply_StopsSweepMidLoopOnCancel(t *testing.T) {
 }
 
 // cancelOnDeleteService cancels the provided context the first time
-// DeleteForDiscovery is called, simulating a shutdown that lands mid-sweep.
+// DeleteForDiscoveryIf is called, simulating a shutdown that lands mid-sweep.
 type cancelOnDeleteService struct {
 	*fakeGlobalDatasourceService
 	cancel context.CancelFunc
 }
 
-func (f *cancelOnDeleteService) DeleteForDiscovery(name string) error {
-	err := f.fakeGlobalDatasourceService.DeleteForDiscovery(name)
+func (f *cancelOnDeleteService) DeleteForDiscoveryIf(name string, expectedLastSeen time.Time) error {
+	err := f.fakeGlobalDatasourceService.DeleteForDiscoveryIf(name, expectedLastSeen)
 	f.cancel()
 	return err
 }

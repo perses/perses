@@ -14,6 +14,8 @@
 package globaldatasource
 
 import (
+	"time"
+
 	databaseModel "github.com/perses/perses/internal/api/database/model"
 	apiInterface "github.com/perses/perses/internal/api/interface"
 	v1 "github.com/perses/perses/pkg/model/api/v1"
@@ -73,6 +75,10 @@ type DAO interface {
 	Create(entity *v1.GlobalDatasource) error
 	Update(entity *v1.GlobalDatasource) error
 	Delete(name string) error
+	// DeleteForDiscoveryIf deletes the GlobalDatasource only if its stored
+	// source.discovery.last_seen still equals expectedLastSeen (the listed
+	// snapshot); a concurrent adopt/refresh bumps it, so the delete becomes a no-op.
+	DeleteForDiscoveryIf(name string, expectedLastSeen time.Time) error
 	Get(name string) (*v1.GlobalDatasource, error)
 	List(q *Query) ([]*v1.GlobalDatasource, error)
 }
@@ -86,7 +92,8 @@ type Service interface {
 	// Unlike Update, it preserves the Source field set by the caller rather than
 	// copying it from the stored entity.
 	UpdateForDiscovery(entity *v1.GlobalDatasource, parameters apiInterface.Parameters) (*v1.GlobalDatasource, error)
-	// DeleteForDiscovery removes a GlobalDatasource created by a discovery cycle,
+	// DeleteForDiscoveryIf removes a GlobalDatasource created by a discovery cycle
+	// only if its stored source.discovery.last_seen still equals expectedLastSeen,
 	// bypassing the (nil) *echo.Context used by the HTTP Delete path.
-	DeleteForDiscovery(name string) error
+	DeleteForDiscoveryIf(name string, expectedLastSeen time.Time) error
 }

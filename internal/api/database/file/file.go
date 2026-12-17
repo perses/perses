@@ -28,6 +28,7 @@ import (
 	modelV1 "github.com/perses/perses/pkg/model/api/v1"
 	"github.com/perses/spec/go/common"
 	"github.com/sirupsen/logrus"
+	"github.com/tidwall/gjson"
 	"gopkg.in/yaml.v3"
 )
 
@@ -280,6 +281,44 @@ func (d *DAO) Delete(kind modelV1.Kind, metadata modelAPI.Metadata) error {
 			return &databaseModel.Error{Key: key, Code: databaseModel.ErrorCodeNotFound}
 		}
 		return err
+	}
+	return nil
+}
+
+// DeleteIfJSONFieldEquals removes the resource only if its stored document's
+// field at jsonPath currently equals expected. The file backend is single-node,
+// so the read-compare-remove below is race-free: there is no second replica that
+// could mutate the file between the compare and the os.Remove. A field mismatch
+// (or a missing file) returns a NotFound-coded Error so the caller treats the
+// skipped delete as a tolerated no-op.
+func (d *DAO) DeleteIfJSONFieldEquals(kind modelV1.Kind, metadata modelAPI.Metadata, jsonPath string, expected string) error {
+	metadata.Flatten(d.CaseSensitive)
+	key, generateIDErr := generateID(kind, metadata)
+	if generateIDErr != nil {
+		return generateIDErr
+	}
+	filePath := d.buildPath(key)
+	data, readErr := readFile(filePath)
+	if readErr != nil {
+		if os.IsNotExist(readErr) {
+			return &databaseModel.Error{Key: key, Code: databaseModel.ErrorCodeNotFound}
+		}
+		return readErr
+	}
+	jsonData, jsonErr := d.yamlToJSON(filePath, data)
+	if jsonErr != nil {
+		return jsonErr
+	}
+	if gjson.GetBytes(jsonData, jsonPath).String() != expected {
+		// The field no longer matches the snapshot the caller observed; skip the
+		// delete and report NotFound so it is tolerated like an already-gone row.
+		return &databaseModel.Error{Key: key, Code: databaseModel.ErrorCodeNotFound}
+	}
+	if removeErr := os.Remove(filePath); removeErr != nil {
+		if os.IsNotExist(removeErr) {
+			return &databaseModel.Error{Key: key, Code: databaseModel.ErrorCodeNotFound}
+		}
+		return removeErr
 	}
 	return nil
 }

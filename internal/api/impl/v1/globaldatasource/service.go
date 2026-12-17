@@ -16,6 +16,7 @@ package globaldatasource
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/brunoga/deep"
 	"github.com/labstack/echo/v5"
@@ -135,11 +136,10 @@ func (s *service) Delete(_ *echo.Context, parameters apiInterface.Parameters) er
 	return s.dao.Delete(parameters.Name)
 }
 
-// DeleteForDiscovery removes a GlobalDatasource created by a discovery cycle.
-// It mirrors the *ForDiscovery pattern (Create/Update) by going straight to the
-// DAO, bypassing the (nil) *echo.Context the HTTP Delete path would carry.
-func (s *service) DeleteForDiscovery(name string) error {
-	return s.dao.Delete(name)
+// DeleteForDiscoveryIf removes a GlobalDatasource created by a discovery cycle,
+// but only if its stored source.discovery.last_seen still equals expectedLastSeen.
+func (s *service) DeleteForDiscoveryIf(name string, expectedLastSeen time.Time) error {
+	return s.dao.DeleteForDiscoveryIf(name, expectedLastSeen)
 }
 
 func (s *service) Get(parameters apiInterface.Parameters) (*v1.GlobalDatasource, error) {

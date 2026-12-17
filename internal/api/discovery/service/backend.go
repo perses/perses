@@ -14,6 +14,8 @@
 package service
 
 import (
+	"time"
+
 	apiInterface "github.com/perses/perses/internal/api/interface"
 	"github.com/perses/perses/internal/api/interface/v1/globaldatasource"
 	v1 "github.com/perses/perses/pkg/model/api/v1"
@@ -37,8 +39,9 @@ type DiscoveryBackend interface {
 	CreateForDiscovery(entity *v1.GlobalDatasource) (*v1.GlobalDatasource, error)
 	// UpdateForDiscovery updates a resource, preserving the caller-stamped Source.
 	UpdateForDiscovery(entity *v1.GlobalDatasource, parameters apiInterface.Parameters) (*v1.GlobalDatasource, error)
-	// DeleteForDiscovery removes a resource owned by a discovery cycle.
-	DeleteForDiscovery(name string) error
+	// DeleteForDiscoveryIf removes a resource owned by a discovery cycle, but only
+	// if its stored source.discovery.last_seen still equals expectedLastSeen.
+	DeleteForDiscoveryIf(name string, expectedLastSeen time.Time) error
 }
 
 // globaldatasourceBackend adapts globaldatasource.Service to DiscoveryBackend.
@@ -67,6 +70,6 @@ func (b *globaldatasourceBackend) UpdateForDiscovery(e *v1.GlobalDatasource, p a
 	return b.svc.UpdateForDiscovery(e, p)
 }
 
-func (b *globaldatasourceBackend) DeleteForDiscovery(name string) error {
-	return b.svc.DeleteForDiscovery(name)
+func (b *globaldatasourceBackend) DeleteForDiscoveryIf(name string, expectedLastSeen time.Time) error {
+	return b.svc.DeleteForDiscoveryIf(name, expectedLastSeen)
 }

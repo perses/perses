@@ -33,7 +33,7 @@ type fakeClock struct{ now time.Time }
 func (c *fakeClock) Now() time.Time { return c.now }
 
 // fakeService is a minimal in-memory service.DiscoveryBackend for the reconciler.
-// orphanReconciler only calls List and DeleteForDiscovery; the remaining methods
+// orphanReconciler only calls List and DeleteForDiscoveryIf; the remaining methods
 // satisfy the interface but are never invoked by the reconciler.
 type fakeService struct {
 	store   map[string]*v1.GlobalDatasource
@@ -61,9 +61,15 @@ func (f *fakeService) List(discoveryName string) ([]*v1.GlobalDatasource, error)
 	return out, nil
 }
 
-func (f *fakeService) DeleteForDiscovery(name string) error {
+func (f *fakeService) DeleteForDiscoveryIf(name string, expectedLastSeen time.Time) error {
 	f.deletes = append(f.deletes, name)
-	if _, ok := f.store[name]; !ok {
+	ds, ok := f.store[name]
+	if !ok {
+		return &databaseModel.Error{Code: databaseModel.ErrorCodeNotFound, Key: name}
+	}
+	disc := ds.Source.GetDiscovery()
+	if disc == nil || !disc.LastSeen.Equal(expectedLastSeen) {
+		// Condition miss: the row was adopted/refreshed since it was listed.
 		return &databaseModel.Error{Code: databaseModel.ErrorCodeNotFound, Key: name}
 	}
 	delete(f.store, name)
@@ -160,7 +166,7 @@ func TestOrphanReconciler_StartupFloorSuppressesDeletion(t *testing.T) {
 	assert.Equal(t, []string{"ds-orphan"}, fake.deletes, "orphan deleted once past the startup floor")
 }
 
-// A racing replica that already deleted the orphan makes DeleteForDiscovery
+// A racing replica that already deleted the orphan makes DeleteForDiscoveryIf
 // return NotFound; the reconciler must swallow it (no error).
 func TestOrphanReconciler_ToleratesNotFound(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0).UTC()
@@ -177,7 +183,7 @@ type notFoundService struct {
 	*fakeService
 }
 
-func (f *notFoundService) DeleteForDiscovery(name string) error {
+func (f *notFoundService) DeleteForDiscoveryIf(name string, _ time.Time) error {
 	return &databaseModel.Error{Code: databaseModel.ErrorCodeNotFound, Key: name}
 }
 
@@ -191,7 +197,7 @@ func TestOrphanReconciler_StopsOnCanceledContext(t *testing.T) {
 }
 
 // cancelOnDeleteService cancels the provided context the first time
-// DeleteForDiscovery is called, simulating a shutdown that lands mid-loop after
+// DeleteForDiscoveryIf is called, simulating a shutdown that lands mid-loop after
 // the initial List. It records every delete so the test can assert the loop
 // stopped rather than draining all orphans.
 type cancelOnDeleteService struct {
@@ -199,8 +205,8 @@ type cancelOnDeleteService struct {
 	cancel context.CancelFunc
 }
 
-func (f *cancelOnDeleteService) DeleteForDiscovery(name string) error {
-	err := f.fakeService.DeleteForDiscovery(name)
+func (f *cancelOnDeleteService) DeleteForDiscoveryIf(name string, expectedLastSeen time.Time) error {
+	err := f.fakeService.DeleteForDiscoveryIf(name, expectedLastSeen)
 	f.cancel()
 	return err
 }

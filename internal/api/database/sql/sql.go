@@ -438,6 +438,54 @@ func (d *DAO) Delete(kind modelV1.Kind, metadata modelAPI.Metadata) error {
 	return deleteQuery.Close()
 }
 
+// jsonExtractPath turns a dot-separated document path (e.g.
+// "source.discovery.last_seen") into the JSON expression that reads it as a
+// plain (unquoted) string from the doc column, for use in a WHERE predicate.
+func jsonExtractPath(jsonPath string) string {
+	return fmt.Sprintf("JSON_UNQUOTE(JSON_EXTRACT(%s, '$.%s'))", colDoc, jsonPath)
+}
+
+func (d *DAO) DeleteIfJSONFieldEquals(kind modelV1.Kind, metadata modelAPI.Metadata, jsonPath string, expected string) error {
+	id, isExist, err := d.exists(kind, metadata)
+	if err != nil {
+		return err
+	}
+	if !isExist {
+		return &databaseModel.Error{Key: id, Code: databaseModel.ErrorCodeNotFound}
+	}
+
+	_, tableName, idErr := d.getIDAndTableName(kind, metadata)
+	if idErr != nil {
+		return idErr
+	}
+
+	// Single-statement conditional delete: the JSON predicate is evaluated by the
+	// database as part of the DELETE, so a concurrent writer that changed the
+	// field between exists() above and this statement causes zero rows to match.
+	deleteBuilder := sqlbuilder.NewDeleteBuilder().DeleteFrom(tableName)
+	deleteBuilder.Where(
+		deleteBuilder.Equal(colID, id),
+		deleteBuilder.Equal(jsonExtractPath(jsonPath), expected),
+	)
+	sqlQuery, args := deleteBuilder.Build()
+
+	result, err := d.DB.Exec(sqlQuery, args...)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		// The row still exists but the field no longer matches: a concurrent
+		// writer adopted/refreshed it. Treat as NotFound so the caller tolerates
+		// the skipped delete exactly like a row a racing replica already removed.
+		return &databaseModel.Error{Key: id, Code: databaseModel.ErrorCodeNotFound}
+	}
+	return nil
+}
+
 func (d *DAO) DeleteByQuery(query databaseModel.Query) error {
 	q, args, buildQueryErr := d.buildDeleteQuery(query)
 	if buildQueryErr != nil {

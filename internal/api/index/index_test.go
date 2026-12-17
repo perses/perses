@@ -671,8 +671,11 @@ func (d *streamDAO) RawQuery(databaseModel.Query) ([]json.RawMessage, error) {
 func (d *streamDAO) RawMetadataQuery(databaseModel.Query, v1.Kind) ([]json.RawMessage, error) {
 	return nil, nil
 }
-func (d *streamDAO) Delete(v1.Kind, modelAPI.Metadata) error        { return nil }
-func (d *streamDAO) DeleteByQuery(databaseModel.Query) error        { return nil }
+func (d *streamDAO) Delete(v1.Kind, modelAPI.Metadata) error { return nil }
+func (d *streamDAO) DeleteByQuery(databaseModel.Query) error { return nil }
+func (d *streamDAO) DeleteIfJSONFieldEquals(v1.Kind, modelAPI.Metadata, string, string) error {
+	return nil
+}
 func (d *streamDAO) HealthCheck() bool                              { return true }
 func (d *streamDAO) GetLatestUpdateTime([]v1.Kind) (*string, error) { return nil, nil }
 

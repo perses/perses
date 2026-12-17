@@ -190,7 +190,7 @@ func (a *ApplyService) sweepStale(ctx context.Context, seen map[string]struct{},
 		if now.Sub(disc.LastSeen) <= a.gracePeriod {
 			continue
 		}
-		if deleteErr := a.svc.DeleteForDiscovery(ds.Metadata.Name); deleteErr != nil && !databaseModel.IsKeyNotFound(deleteErr) {
+		if deleteErr := a.svc.DeleteForDiscoveryIf(ds.Metadata.Name, disc.LastSeen); deleteErr != nil && !databaseModel.IsKeyNotFound(deleteErr) {
 			errs = append(errs, fmt.Errorf("globaldatasource %q: deleting stale datasource: %w", ds.Metadata.Name, deleteErr))
 			continue
 		}

@@ -106,7 +106,7 @@ func (r *orphanReconciler) Execute(ctx context.Context, _ context.CancelFunc) er
 			// Still within grace: a renamed owner's first tick may yet adopt it.
 			continue
 		}
-		if deleteErr := r.svc.DeleteForDiscovery(ds.Metadata.Name); deleteErr != nil && !databaseModel.IsKeyNotFound(deleteErr) {
+		if deleteErr := r.svc.DeleteForDiscoveryIf(ds.Metadata.Name, disc.LastSeen); deleteErr != nil && !databaseModel.IsKeyNotFound(deleteErr) {
 			errs = append(errs, fmt.Errorf("globaldatasource %q: deleting orphan: %w", ds.Metadata.Name, deleteErr))
 			continue
 		}

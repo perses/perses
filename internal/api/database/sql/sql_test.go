@@ -122,3 +122,15 @@ func TestWrappedConflictIsNotRecognized(t *testing.T) {
 	wrapped := fmt.Errorf("globaldatasource create: %w", conflictErr)
 	assert.False(t, databaseModel.IsKeyConflict(wrapped), "wrapped *Error{409} is NOT recognized by the direct type assertion")
 }
+
+// TestJSONExtractPath pins the MySQL JSON expression used by the conditional
+// delete (DeleteIfJSONFieldEquals). The live DELETE cannot be exercised without
+// a MySQL server, so this guards the one piece of dialect-specific SQL: the
+// predicate must read the dotted document path as an unquoted scalar so it can
+// be compared to the plain RFC3339 string the globaldatasource DAO binds.
+func TestJSONExtractPath(t *testing.T) {
+	assert.Equal(t,
+		"JSON_UNQUOTE(JSON_EXTRACT(doc, '$.source.discovery.last_seen'))",
+		jsonExtractPath("source.discovery.last_seen"),
+	)
+}
