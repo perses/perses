@@ -14,6 +14,7 @@
 package diff
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,6 +38,7 @@ import (
 
 const statusNew = "NEW"
 const statusUpdated = "UPDATED"
+const statusUnchanged = "UNCHANGED"
 const statusError = "ERROR"
 
 type diffResult struct {
@@ -50,6 +52,7 @@ func marshalIndent(dashboard *modelV1.Dashboard) ([]byte, error) {
 	return json.MarshalIndent(dashboard.Spec, "", "  ")
 }
 
+// dashboardDiff returns the diff between the spec of the two dashboards, or an empty string if they are the same.
 func dashboardDiff(previous, after *modelV1.Dashboard) (string, error) {
 	previousJSON, err := marshalIndent(previous)
 	if err != nil {
@@ -58,6 +61,9 @@ func dashboardDiff(previous, after *modelV1.Dashboard) (string, error) {
 	afterJSON, err := marshalIndent(after)
 	if err != nil {
 		return "", err
+	}
+	if bytes.Equal(previousJSON, afterJSON) {
+		return "", nil
 	}
 	return diff.Diff(string(previousJSON), string(afterJSON)), nil
 }
@@ -144,6 +150,10 @@ func (o *option) processDashboardDiff(updatedDashboard *modelV1.Dashboard, proje
 	if err != nil {
 		logrus.WithError(err).Warningf("Diff generation failed for dashboard %s in project %s", updatedDashboard.Metadata.Name, project)
 		return statusError, ""
+	}
+	if len(diff) == 0 {
+		logrus.Infof("No change for dashboard %s in project %s, skipping diff generation", updatedDashboard.Metadata.Name, project)
+		return statusUnchanged, ""
 	}
 
 	filePath := path.Join(config.Global.Dac.OutputFolder, fmt.Sprintf("%s-%s.diff", project, currentDashboard.Metadata.Name))
