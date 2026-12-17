@@ -36,18 +36,14 @@ func (realReconcilerClock) Now() time.Time { return time.Now() }
 
 // orphanReconciler deletes global datasources whose owning discovery
 // configuration no longer exists (orphans), once they are past the grace period.
-//
-// It is the "no live producer" half of orphan handling: the per-discovery
-// ApplyService adopts an orphan whose name a live discovery still produces (a
-// rename), so the reconciler only ever deletes names that no live discovery
-// claims. Deletion is keyed strictly off lastSeen + grace, never an immediate
-// "owner disappeared" delete — the grace margin guarantees a renamed owner's
-// first tick (which adopts the row) wins the race against this reconciler.
 type orphanReconciler struct {
 	svc         service.DiscoveryBackend
 	activeNames map[string]struct{}
 	gracePeriod time.Duration
 	clock       orphanReconcilerClock
+	// startedAt is the process-relative floor: orphan deletion is suppressed until
+	// now - startedAt exceeds gracePeriod.
+	startedAt time.Time
 }
 
 // newOrphanReconciler builds the reconciler. activeNames is the set of all live
@@ -62,6 +58,7 @@ func newOrphanReconciler(svc service.DiscoveryBackend, activeNames map[string]st
 		activeNames: activeNames,
 		gracePeriod: gracePeriod,
 		clock:       clock,
+		startedAt:   clock.Now(),
 	}
 }
 
@@ -73,13 +70,17 @@ func (r *orphanReconciler) Execute(ctx context.Context, _ context.CancelFunc) er
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	now := r.clock.Now()
+	if now.Sub(r.startedAt) <= r.gracePeriod {
+		logrus.Debugf("orphan reconciler: within startup grace (%s since start, grace %s); skipping orphan deletion", now.Sub(r.startedAt), r.gracePeriod)
+		return nil
+	}
 	// List every discovery-owned datasource. The empty DiscoveryName here is a
 	// no-op filter; ownership is read from each row's source.discovery below.
 	all, err := r.svc.List("")
 	if err != nil {
 		return fmt.Errorf("orphan reconciler: listing datasources: %w", err)
 	}
-	now := r.clock.Now()
 	var errs []error
 	for _, ds := range all {
 		if err := ctx.Err(); err != nil {

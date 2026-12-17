@@ -113,7 +113,13 @@ func TestOrphanReconciler_Execute(t *testing.T) {
 		nilSource("ds-manual"),
 	)
 	active := map[string]struct{}{"live": {}}
-	r := newOrphanReconciler(fake, active, grace, &fakeClock{now: now})
+	// Construct the reconciler one grace period before now so its startup floor
+	// (startedAt + grace) has elapsed by the time Execute runs at now. The stored
+	// lastSeen offsets are relative to now, so their staleness verdicts are
+	// unchanged.
+	clock := &fakeClock{now: now.Add(-(grace + time.Second))}
+	r := newOrphanReconciler(fake, active, grace, clock)
+	clock.now = now
 
 	require.NoError(t, r.Execute(context.Background(), func() {}))
 
@@ -125,6 +131,35 @@ func TestOrphanReconciler_Execute(t *testing.T) {
 	assert.Contains(t, fake.store, "ds-manual", "nil-source datasource untouched")
 }
 
+// The startup floor suppresses orphan deletion until the process has been up at
+// least one grace period, even when a persisted lastSeen already puts the row
+// past lastSeen + grace. This is the rename-after-long-downtime guard: the
+// renamed discovery's first adopt tick must get a chance to reclaim the row
+// before any orphan delete fires.
+func TestOrphanReconciler_StartupFloorSuppressesDeletion(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0).UTC()
+	grace := 10 * time.Minute
+	// Orphan already far past lastSeen + grace — deletable on staleness alone.
+	fake := newFakeService(ownedAt("ds-orphan", "gone", now.Add(-100*grace)))
+	clock := &fakeClock{now: now}
+	r := newOrphanReconciler(fake, map[string]struct{}{}, grace, clock)
+
+	// First run, still within the startup floor (startedAt == now): no delete.
+	require.NoError(t, r.Execute(context.Background(), func() {}))
+	assert.Empty(t, fake.deletes, "no deletion within the startup grace window")
+	assert.Contains(t, fake.store, "ds-orphan", "orphan kept during startup grace")
+
+	// A run exactly at the floor boundary is still suppressed (<=).
+	clock.now = now.Add(grace)
+	require.NoError(t, r.Execute(context.Background(), func() {}))
+	assert.Empty(t, fake.deletes, "deletion still suppressed at exactly startedAt + grace")
+
+	// Once past the floor, the stale orphan is deleted.
+	clock.now = now.Add(grace + time.Second)
+	require.NoError(t, r.Execute(context.Background(), func() {}))
+	assert.Equal(t, []string{"ds-orphan"}, fake.deletes, "orphan deleted once past the startup floor")
+}
+
 // A racing replica that already deleted the orphan makes DeleteForDiscovery
 // return NotFound; the reconciler must swallow it (no error).
 func TestOrphanReconciler_ToleratesNotFound(t *testing.T) {
@@ -132,7 +167,9 @@ func TestOrphanReconciler_ToleratesNotFound(t *testing.T) {
 	grace := 10 * time.Minute
 	fake := newFakeService(ownedAt("ds-orphan", "gone", now.Add(-2*grace)))
 	racing := &notFoundService{fakeService: fake}
-	r := newOrphanReconciler(racing, map[string]struct{}{}, grace, &fakeClock{now: now})
+	clock := &fakeClock{now: now.Add(-(grace + time.Second))}
+	r := newOrphanReconciler(racing, map[string]struct{}{}, grace, clock)
+	clock.now = now // past the startup floor
 	require.NoError(t, r.Execute(context.Background(), func() {}))
 }
 
@@ -180,7 +217,9 @@ func TestOrphanReconciler_StopsMidLoopOnCancel(t *testing.T) {
 	)
 	ctx, cancel := context.WithCancel(context.Background())
 	svc := &cancelOnDeleteService{fakeService: fake, cancel: cancel}
-	r := newOrphanReconciler(svc, map[string]struct{}{}, grace, &fakeClock{now: now})
+	clock := &fakeClock{now: now.Add(-(grace + time.Second))}
+	r := newOrphanReconciler(svc, map[string]struct{}{}, grace, clock)
+	clock.now = now // past the startup floor
 
 	require.ErrorIs(t, r.Execute(ctx, func() {}), context.Canceled)
 	assert.Len(t, fake.deletes, 1, "the loop must stop after the first delete once cancelled")
