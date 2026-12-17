@@ -614,10 +614,10 @@ func newRealGlobalDatasourceService(t *testing.T) globaldatasource.Service {
 	return globaldatasourceImpl.NewService(config.DatasourceConfig{}, dao, nil, authz, guard)
 }
 
-func realEntity(name string) *v1.GlobalDatasource {
+func realEntity() *v1.GlobalDatasource {
 	return &v1.GlobalDatasource{
 		Kind:     v1.KindGlobalDatasource,
-		Metadata: v1.Metadata{Name: name},
+		Metadata: v1.Metadata{Name: "ds-a1"},
 		Spec: datasourceSpec.Spec{
 			Plugin: plugin.Plugin{Kind: "PrometheusDatasource"},
 		},
@@ -633,7 +633,7 @@ func TestApply_RealService_StampsSource(t *testing.T) {
 	realSvc := newRealGlobalDatasourceService(t)
 	svc := newService(t, NewGlobalDatasourceBackend(realSvc), kubeSource(), clock, "kube-prod")
 
-	entity := realEntity("ds-a1")
+	entity := realEntity()
 	entity.Spec.Default = true
 	require.NoError(t, svc.Apply(context.Background(), []*v1.GlobalDatasource{entity}))
 
@@ -654,12 +654,12 @@ func TestApply_RealService_SwitchDiscoveryType(t *testing.T) {
 	realSvc := newRealGlobalDatasourceService(t)
 
 	kubeSvc := newService(t, NewGlobalDatasourceBackend(realSvc), v1.DiscoverySource{Name: "sd", Type: v1.DiscoveryTypeKubernetes}, clock, "sd")
-	require.NoError(t, kubeSvc.Apply(context.Background(), []*v1.GlobalDatasource{realEntity("ds-a1")}))
+	require.NoError(t, kubeSvc.Apply(context.Background(), []*v1.GlobalDatasource{realEntity()}))
 
 	// Advance past recent so the second apply takes the update path.
 	clock.advance(grace)
 	httpSvc := newService(t, NewGlobalDatasourceBackend(realSvc), v1.DiscoverySource{Name: "sd", Type: v1.DiscoveryTypeHTTP}, clock, "sd")
-	require.NoError(t, httpSvc.Apply(context.Background(), []*v1.GlobalDatasource{realEntity("ds-a1")}))
+	require.NoError(t, httpSvc.Apply(context.Background(), []*v1.GlobalDatasource{realEntity()}))
 
 	got, err := realSvc.Get(apiInterface.Parameters{Name: "ds-a1"})
 	require.NoError(t, err)
@@ -679,7 +679,7 @@ func TestApply_RealService_ConditionalDeleteRoundTrip(t *testing.T) {
 	realSvc := newRealGlobalDatasourceService(t)
 	svc := newService(t, NewGlobalDatasourceBackend(realSvc), kubeSource(), clock, "kube-prod")
 
-	require.NoError(t, svc.Apply(context.Background(), []*v1.GlobalDatasource{realEntity("ds-a1")}))
+	require.NoError(t, svc.Apply(context.Background(), []*v1.GlobalDatasource{realEntity()}))
 	stored, err := realSvc.Get(apiInterface.Parameters{Name: "ds-a1"})
 	require.NoError(t, err)
 	storedSeen := stored.Source.Discovery.LastSeen
