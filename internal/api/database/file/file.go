@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 
 	databaseModel "github.com/perses/perses/internal/api/database/model"
 	modelAPI "github.com/perses/perses/pkg/model/api"
@@ -87,6 +88,7 @@ type DAO struct {
 	Folder        string
 	Extension     config.FileExtension
 	CaseSensitive bool
+	mu            sync.RWMutex
 }
 
 func (d *DAO) Init() error {
@@ -111,12 +113,15 @@ func (d *DAO) Create(entity modelAPI.Entity) error {
 	if generateIDErr != nil {
 		return generateIDErr
 	}
+
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	filePath := d.buildPath(key)
 	if _, err := os.Stat(filePath); err == nil {
 		// The file exists, so we should return a conflict error.
 		return &databaseModel.Error{Key: key, Code: databaseModel.ErrorCodeConflict}
 	}
-	return d.upsert(key, entity)
+	return d.upsertLocked(key, entity)
 }
 func (d *DAO) Upsert(entity modelAPI.Entity) error {
 	entity.GetMetadata().Flatten(d.CaseSensitive)
@@ -124,7 +129,9 @@ func (d *DAO) Upsert(entity modelAPI.Entity) error {
 	if generateIDErr != nil {
 		return generateIDErr
 	}
-	return d.upsert(key, entity)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.upsertLocked(key, entity)
 }
 func (d *DAO) Get(kind modelV1.Kind, metadata modelAPI.Metadata, entity modelAPI.Entity) error {
 	metadata.Flatten(d.CaseSensitive)
@@ -274,6 +281,8 @@ func (d *DAO) Delete(kind modelV1.Kind, metadata modelAPI.Metadata) error {
 	if generateIDErr != nil {
 		return generateIDErr
 	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	filePath := d.buildPath(key)
 	err := os.Remove(filePath)
 	if err != nil {
@@ -286,17 +295,15 @@ func (d *DAO) Delete(kind modelV1.Kind, metadata modelAPI.Metadata) error {
 }
 
 // DeleteIfJSONFieldEquals removes the resource only if its stored document's
-// field at jsonPath currently equals expected. The file backend is single-node,
-// so the read-compare-remove below is race-free: there is no second replica that
-// could mutate the file between the compare and the os.Remove. A field mismatch
-// (or a missing file) returns a NotFound-coded Error so the caller treats the
-// skipped delete as a tolerated no-op.
+// field at jsonPath currently equals expected.
 func (d *DAO) DeleteIfJSONFieldEquals(kind modelV1.Kind, metadata modelAPI.Metadata, jsonPath string, expected string) error {
 	metadata.Flatten(d.CaseSensitive)
 	key, generateIDErr := generateID(kind, metadata)
 	if generateIDErr != nil {
 		return generateIDErr
 	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	filePath := d.buildPath(key)
 	data, readErr := readFile(filePath)
 	if readErr != nil {
@@ -324,6 +331,8 @@ func (d *DAO) DeleteIfJSONFieldEquals(kind modelV1.Kind, metadata modelAPI.Metad
 }
 
 func (d *DAO) DeleteByQuery(query databaseModel.Query) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	folder, prefix, isExist, err := d.buildQuery(query)
 	if err != nil {
 		return fmt.Errorf("unable to build the query: %s", err)
@@ -358,7 +367,10 @@ func (d *DAO) GetLatestUpdateTime(_ []modelV1.Kind) (*string, error) {
 	return nil, nil
 }
 
-func (d *DAO) upsert(key string, entity modelAPI.Entity) error {
+// upsertLocked writes entity to key's file. The caller MUST hold d.mu for
+// writing: it serializes this write against the read-compare-remove in
+// DeleteIfJSONFieldEquals.
+func (d *DAO) upsertLocked(key string, entity modelAPI.Entity) error {
 	filePath := d.buildPath(key)
 	if err := os.MkdirAll(filepath.Dir(filePath), 0750); err != nil {
 		return err

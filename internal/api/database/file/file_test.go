@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -213,6 +214,63 @@ func TestDAO_DeleteIfJSONFieldEquals(t *testing.T) {
 	// Missing row → NotFound.
 	require.True(t, databaseModel.IsKeyNotFound(d.DeleteIfJSONFieldEquals(modelV1.KindGlobalDatasource, meta, path, expectedLastSeenString(lastSeen))))
 	removeAllFiles(t)
+}
+
+// TestDAO_DeleteIfJSONFieldEquals_ConcurrentUpsert is the regression test for the
+// read-compare-remove TOCTOU: a conditional delete expecting the OLD last_seen must
+// never destroy a row a concurrent upsert re-stamps with a NEW value. Run under -race.
+func TestDAO_DeleteIfJSONFieldEquals_ConcurrentUpsert(t *testing.T) {
+	const path = "source.discovery.last_seen"
+	oldSeen := time.Unix(1_700_000_000, 0).UTC()
+	meta := modelV1.NewMetadata("ds-race")
+	datasourceWith := func(lastSeen time.Time) *modelV1.GlobalDatasource {
+		return &modelV1.GlobalDatasource{
+			Kind:     modelV1.KindGlobalDatasource,
+			Metadata: modelV1.Metadata{Name: "ds-race"},
+			Spec:     datasourceSpec.Spec{Plugin: plugin.Plugin{Kind: "PrometheusDatasource"}},
+			Source: &modelV1.Source{
+				Discovery: &modelV1.DiscoverySource{Name: "kube-prod", Type: modelV1.DiscoveryTypeKubernetes, LastSeen: lastSeen},
+			},
+		}
+	}
+
+	for i := 0; i < 200; i++ {
+		d := newDAO()
+		require.NoError(t, d.Create(datasourceWith(oldSeen)))
+		newSeen := oldSeen.Add(time.Duration(i+1) * time.Second)
+
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Add(2)
+		// Delete expecting the OLD value, racing an upsert that writes a NEW value.
+		go func() {
+			defer wg.Done()
+			<-start
+			err := d.DeleteIfJSONFieldEquals(modelV1.KindGlobalDatasource, meta, path, expectedLastSeenString(oldSeen))
+			if err != nil && !databaseModel.IsKeyNotFound(err) {
+				t.Errorf("unexpected delete error: %v", err)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			if err := d.Upsert(datasourceWith(newSeen)); err != nil {
+				t.Errorf("unexpected upsert error: %v", err)
+			}
+		}()
+		close(start)
+		wg.Wait()
+
+		// Whichever order the lock imposed, the row re-stamped with newSeen must
+		// survive: the upsert either ran after the delete removed the old row
+		// (recreating it) or before the delete (which then saw the mismatch).
+		got := &modelV1.GlobalDatasource{}
+		require.NoError(t, d.Get(modelV1.KindGlobalDatasource, meta, got),
+			"iteration %d: the upserted row must survive the racing conditional delete", i)
+		require.Equal(t, newSeen, got.Source.GetDiscovery().LastSeen,
+			"iteration %d: the surviving row must carry the upserted last_seen", i)
+		removeAllFiles(t)
+	}
 }
 
 // maliciousIDs is a list of names that attempt to escape the DAO folder or to
