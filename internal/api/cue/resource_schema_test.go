@@ -119,3 +119,33 @@ func TestPublicMetadataTags(t *testing.T) {
 		})
 	}
 }
+
+func TestViewValidation(t *testing.T) {
+	ctx, pkg := loadAPISchema(t)
+	tests := []struct {
+		name    string
+		input   string
+		wantErr bool
+	}{
+		{"valid", `{"project":"p","dashboard":"d","render_time":1.7,"render_errors":2}`, false},
+		{"empty project", `{"project":"","dashboard":"d","render_time":1.7,"render_errors":2}`, true},
+		{"empty dashboard", `{"project":"p","dashboard":"","render_time":1.7,"render_errors":2}`, true},
+		{"negative render time", `{"project":"p","dashboard":"d","render_time":-1,"render_errors":2}`, true},
+		{"negative render errors", `{"project":"p","dashboard":"d","render_time":1.7,"render_errors":-1}`, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			def := pkg.LookupPath(cue.ParsePath("#View"))
+			require.NoError(t, def.Err())
+			cueErr := def.Unify(ctx.CompileString(tc.input)).Validate(cue.Concrete(true))
+			goErr := json.Unmarshal([]byte(tc.input), &v1.View{})
+			if tc.wantErr {
+				assert.Error(t, goErr, "Go validation")
+				assert.Error(t, cueErr, "CUE validation")
+			} else {
+				assert.NoError(t, goErr, "Go validation")
+				assert.NoError(t, cueErr, "CUE validation")
+			}
+		})
+	}
+}

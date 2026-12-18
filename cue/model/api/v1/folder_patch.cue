@@ -19,8 +19,10 @@ import (
 )
 
 #FolderItem: {
-	kind!:  #KindDashboard | #KindFolder
-	name:   strings.MinRunes(1)
+	kind!: #KindDashboard | #KindFolder
+	name:  strings.MinRunes(1)
+	// Redeclared from the generated file: CUE references are lexical, so the
+	// fields used below must be declared in this struct.
 	items?: null | [...#FolderItem]
 	if kind == #KindFolder {
 		name: !~"^\\.\\.?$"

@@ -22,11 +22,8 @@ import (
 #metadataName: strings.MinRunes(1) & strings.MaxRunes(75) & =~"^[a-zA-Z0-9_.-]+$" & !~"\\.\\." & !~"^\\.|\\.$"
 
 #Metadata: {
-	name: #metadataName @go(Name)
+	name: #metadataName
 
-	createdAt: null | time.Time @go(CreatedAt)
-	updatedAt: null | time.Time @go(UpdatedAt)
-	version:   null | uint64    @go(Version)
 	// Server-managed fields default until populated by the server.
 	createdAt: *"0001-01-01T00:00:00Z" | null | time.Time
 	updatedAt: *"0001-01-01T00:00:00Z" | null | time.Time
@@ -42,13 +39,7 @@ import (
 }
 
 #ProjectMetadataWrapper: {
-	project: #metadataName @go(Project)
-}
-
-#ProjectMetadata: {
-	#Metadata...
-
-	#ProjectMetadataWrapper...
+	project: #metadataName
 }
 
 #PublicMetadata: tags?: null | [...string]
