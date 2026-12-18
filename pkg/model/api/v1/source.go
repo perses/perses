@@ -15,6 +15,7 @@ package v1
 
 import (
 	"fmt"
+	"time"
 )
 
 // DiscoveryType identifies the mechanism used by a datasource discovery configuration.
@@ -45,6 +46,22 @@ func (d *DiscoveryType) UnmarshalParam(param string) error {
 type DiscoverySource struct {
 	Name string        `json:"name" yaml:"name"`
 	Type DiscoveryType `json:"type" yaml:"type"`
+	// LastSeen is the timestamp of the most recent discovery cycle that produced
+	// this datasource. It drives grace-period deletion: a datasource owned by a
+	// discovery that stops producing it is removed only once now-LastSeen exceeds
+	// the grace period (2 × the discovery's refresh interval). A zero LastSeen
+	// marks a datasource that was adopted but not yet refreshed by a cycle, and is
+	// never deleted on the basis of staleness.
+	LastSeen time.Time `json:"last_seen,omitempty" yaml:"last_seen,omitempty"`
+}
+
+// Validate ensures a DiscoverySource is well-formed. A discovery source must
+// carry a non-empty Name so ownership can be attributed to a discovery config.
+func (d DiscoverySource) Validate() error {
+	if d.Name == "" {
+		return fmt.Errorf("discovery source name cannot be empty")
+	}
+	return nil
 }
 
 // Source records where a GlobalDatasource came from.

@@ -4,6 +4,8 @@
 
 package v1
 
+import "time"
+
 // DiscoveryType identifies the mechanism used by a datasource discovery configuration.
 #DiscoveryType: string // #enumDiscoveryType
 
@@ -21,6 +23,14 @@ package v1
 #DiscoverySource: {
 	name: string         @go(Name)
 	type: #DiscoveryType @go(Type)
+
+	// LastSeen is the timestamp of the most recent discovery cycle that produced
+	// this datasource. It drives grace-period deletion: a datasource owned by a
+	// discovery that stops producing it is removed only once now-LastSeen exceeds
+	// the grace period (2 × the discovery's refresh interval). A zero LastSeen
+	// marks a datasource that was adopted but not yet refreshed by a cycle, and is
+	// never deleted on the basis of staleness.
+	last_seen?: time.Time @go(LastSeen)
 }
 
 // Source records where a GlobalDatasource came from.
