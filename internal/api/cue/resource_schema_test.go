@@ -65,6 +65,7 @@ func TestGeneratedResourceValidation(t *testing.T) {
 		{"same folder in different branches", "#Folder", `{"kind":"Folder","metadata":{"name":"f","project":"p"},"spec":{"items":[{"kind":"Folder","name":"a","items":[{"kind":"Folder","name":"same"}]},{"kind":"Folder","name":"b","items":[{"kind":"Folder","name":"same"}]}]}}`, false},
 		{"folder and dashboard sharing a name", "#Folder", `{"kind":"Folder","metadata":{"name":"f","project":"p"},"spec":{"items":[{"kind":"Folder","name":"same"},{"kind":"Dashboard","name":"same"}]}}`, false},
 	}
+
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			def := pkg.LookupPath(cue.ParsePath(tc.def))
@@ -77,6 +78,37 @@ func TestGeneratedResourceValidation(t *testing.T) {
 				target = &v1.Folder{}
 			}
 			goErr := json.Unmarshal([]byte(tc.input), target)
+			if tc.wantErr {
+				assert.Error(t, goErr, "Go validation")
+				assert.Error(t, cueErr, "CUE validation")
+			} else {
+				assert.NoError(t, goErr, "Go validation")
+				assert.NoError(t, cueErr, "CUE validation")
+			}
+		})
+	}
+}
+
+func TestPublicMetadataTags(t *testing.T) {
+	ctx, pkg := loadAPISchema(t)
+	tests := []struct {
+		name    string
+		tags    string
+		wantErr bool
+	}{
+		{"strings", `["first","second"]`, false},
+		{"null", `null`, false},
+		{"invalid element", `[42]`, true},
+		{"invalid type", `{}`, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			input := `{"name":"p","createdAt":null,"updatedAt":null,"version":null,"tags":` + tc.tags + `}`
+			def := pkg.LookupPath(cue.ParsePath("#PublicMetadata"))
+			require.NoError(t, def.Err())
+			cueErr := def.Unify(ctx.CompileString(input)).Validate(cue.Concrete(true))
+			var metadata v1.PublicMetadata
+			goErr := json.Unmarshal([]byte(input), &metadata)
 			if tc.wantErr {
 				assert.Error(t, goErr, "Go validation")
 				assert.Error(t, cueErr, "CUE validation")

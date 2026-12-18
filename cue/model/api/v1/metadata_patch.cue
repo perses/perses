@@ -50,3 +50,5 @@ import (
 
 	#ProjectMetadataWrapper...
 }
+
+#PublicMetadata: tags?: null | [...string]
