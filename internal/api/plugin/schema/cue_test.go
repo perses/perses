@@ -14,9 +14,12 @@
 package schema
 
 import (
+	"path/filepath"
 	"testing"
 
+	"cuelang.org/go/cue/cuecontext"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // NB: most of the nominal cases are already covered in schema_test.go
@@ -70,6 +73,55 @@ func TestLoadModelSchema(t *testing.T) {
 			if test.wantErr {
 				assert.Error(t, err)
 				assert.ErrorContains(t, err, test.expectedErr)
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
+}
+
+func TestLoadModelSchemaDatasourceSelector(t *testing.T) {
+	dir := writeTestFiles(t, map[string]string{
+		"cue.mod/module.cue": "module: \"example.com/selector@v0\"\nlanguage: version: \"v0.18.0\"\n",
+		"datasource/selector.cue": `package datasource
+
+	#selector: =~"^\\$[a-zA-Z]+$" | close({
+		kind!: "ExampleDatasource"
+		name?: string
+	})
+	`,
+		"query/query.cue": `package model
+
+	import ds "example.com/selector/datasource"
+
+	kind: "ExampleQuery"
+	spec: close(__closeAll({
+		datasource?: ds.#selector
+		query: string
+	}))
+	`,
+	})
+	_, instance, err := LoadModelSchema(filepath.Join(dir, "query"))
+	require.NoError(t, err)
+	ctx := cuecontext.New()
+	model := ctx.BuildInstance(instance)
+	require.NoError(t, model.Err())
+
+	for _, tc := range []struct {
+		name    string
+		input   string
+		wantErr bool
+	}{
+		{"named", `{"kind":"ExampleQuery","spec":{"query":"up","datasource":{"kind":"ExampleDatasource","name":"ds"}}}`, false},
+		{"variable", `{"kind":"ExampleQuery","spec":{"query":"up","datasource":"$source"}}`, false},
+		{"wrong kind", `{"kind":"ExampleQuery","spec":{"query":"up","datasource":{"kind":"OtherDatasource"}}}`, true},
+		{"missing kind", `{"kind":"ExampleQuery","spec":{"query":"up","datasource":{"name":"ds"}}}`, true},
+		{"unknown field", `{"kind":"ExampleQuery","spec":{"query":"up","datasource":{"kind":"ExampleDatasource","unknown":true}}}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := model.Unify(ctx.CompileString(tc.input)).Validate(CueValidationOptions...)
+			if tc.wantErr {
+				assert.Error(t, err)
 			} else {
 				assert.NoError(t, err)
 			}

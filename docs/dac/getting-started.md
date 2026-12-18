@@ -8,7 +8,7 @@
 ### Prerequisites
 
 - `percli`, the [CLI of Perses](../cli.md). ⚠️ The version should be at least `v0.55.0`.
-- `cue`, the [CLI of Cuelang](https://cuelang.org/). ⚠️ The version should be at least `v0.17.1`.
+- `cue`, the [CLI of Cuelang](https://cuelang.org/). ⚠️ The version should be at least `v0.18.0`.
 
 ### Repository setup
 

@@ -26,7 +26,7 @@ import (
 )
 
 // expected user inputs
-#panels: [...dashboard.#Panel]
+#panels:          [...dashboard.#Panel]
 #title:           string
 #isCollapsed?:    bool
 #repeatVariable?: string

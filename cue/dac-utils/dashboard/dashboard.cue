@@ -13,8 +13,6 @@
 
 // This package offers an utility to build a dashboards easily, by allowing
 // to provide panels together with their layout.
-@experiment(explicitopen)
-
 package dashboard
 
 import (
@@ -55,7 +53,7 @@ v1.#Dashboard & {
 		if #variables != _|_ {
 			variables: #variables
 		}
-		panels: {for group in #panelGroups {group.panels}}
+		panels:  {for group in #panelGroups {group.panels}}
 		layouts: [for group in #panelGroups {group.layout}]
 		if #duration != _|_ {
 			duration: #duration
