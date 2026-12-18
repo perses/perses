@@ -388,10 +388,9 @@ func TestCORSConfig_Verify(t *testing.T) {
 			expectedOrigins: []string{"https://perses.dev", "http://localhost:3000"},
 		},
 		{
-			title:            "wildcard patterns are deprecated",
-			config:           CORSConfig{Enable: true, AllowOrigins: []string{"https://*.perses.dev", "https://perses.dev", "https://app?.perses.dev"}},
-			expectedOrigins:  []string{"https://*.perses.dev", "https://perses.dev", "https://app?.perses.dev"},
-			expectedWarnings: []string{`"https://*.perses.dev" of security.cors.allow_origins is a wildcard pattern`, `"https://app?.perses.dev" of security.cors.allow_origins is a wildcard pattern`},
+			title:      "wildcard patterns are rejected",
+			config:     CORSConfig{Enable: true, AllowOrigins: []string{"https://*.perses.dev", "https://perses.dev", "https://app?.perses.dev"}},
+			errMessage: `The wildcard patterns are removed`,
 		},
 		{
 			title:           "'*' after an exact origin without credentials",
@@ -399,19 +398,14 @@ func TestCORSConfig_Verify(t *testing.T) {
 			expectedOrigins: []string{"https://perses.dev", "*"},
 		},
 		{
-			title:            "'*' after an exact origin is deprecated with credentials",
-			config:           CORSConfig{Enable: true, AllowOrigins: []string{"https://perses.dev", "*", "*"}, AllowCredentials: true},
-			expectedOrigins:  []string{"https://perses.dev", "*", "*"},
-			expectedWarnings: []string{"security.cors.allow_origins contains '*' while security.cors.allow_credentials is true"},
+			title:      "'*' after an exact origin is rejected with credentials",
+			config:     CORSConfig{Enable: true, AllowOrigins: []string{"https://perses.dev", "*", "*"}, AllowCredentials: true},
+			errMessage: "security.cors.allow_origins contains '*' while security.cors.allow_credentials is true",
 		},
 		{
-			title:           "'*' after a wildcard pattern is deprecated with credentials",
-			config:          CORSConfig{Enable: true, AllowOrigins: []string{"https://*.perses.dev", "*"}, AllowCredentials: true},
-			expectedOrigins: []string{"https://*.perses.dev", "*"},
-			expectedWarnings: []string{
-				"security.cors.allow_origins contains '*' while security.cors.allow_credentials is true",
-				`"https://*.perses.dev" of security.cors.allow_origins is a wildcard pattern`,
-			},
+			title:      "'*' after a wildcard pattern is rejected with credentials",
+			config:     CORSConfig{Enable: true, AllowOrigins: []string{"https://*.perses.dev", "*"}, AllowCredentials: true},
+			errMessage: "security.cors.allow_origins contains '*' while security.cors.allow_credentials is true",
 		},
 		{
 			title:      "'*' as first origin cannot be used with credentials",

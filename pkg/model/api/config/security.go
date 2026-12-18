@@ -168,18 +168,14 @@ func (c *CORSConfig) Verify() error {
 				"Set security.cors.allow_origins to the list of the allowed origins instead")
 		}
 		if slices.Contains(c.AllowOrigins, "*") {
-			// TODO: return an error instead in v0.58.0, like echo v5 does natively, see https://github.com/perses/perses/issues/4721
-			logrus.Warn("security.cors.allow_origins contains '*' while security.cors.allow_credentials is true: the origins not matched by an entry before '*' " +
+			return errors.New("security.cors.allow_origins contains '*' while security.cors.allow_credentials is true: the origins not matched by an entry before '*' " +
 				"receive the response header 'Access-Control-Allow-Origin: *', which the browsers reject for the requests with credentials. " +
-				"This configuration is deprecated and will be rejected in v0.58.0. Remove '*' from security.cors.allow_origins, or set security.cors.allow_credentials to false. " +
-				"See https://github.com/perses/perses/issues/4721")
+				"Remove '*' from security.cors.allow_origins, or set security.cors.allow_credentials to false")
 		}
 	}
 	for _, origin := range c.AllowOrigins {
 		if IsCORSOriginPattern(origin) {
-			// TODO: return an error instead in v0.58.0, see https://github.com/perses/perses/issues/4721
-			logrus.Warnf("the entry %q of security.cors.allow_origins is a wildcard pattern. The wildcard patterns are deprecated and will be removed in v0.58.0. "+
-				"List the exact origins instead. See https://github.com/perses/perses/issues/4721", origin)
+			return fmt.Errorf("the entry %q of security.cors.allow_origins is a wildcard pattern. The wildcard patterns are removed: list the exact origins instead", origin)
 		}
 	}
 	return nil
@@ -305,6 +301,10 @@ func (s *Security) Verify() error {
 			return errors.New("secret_file_allowed_directories: the root directory is not allowed")
 		}
 		s.SecretFileAllowedDirectories[i] = cleaned
+	}
+
+	if err := s.CORS.Verify(); err != nil {
+		return err
 	}
 
 	return nil

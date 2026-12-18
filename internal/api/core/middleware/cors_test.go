@@ -21,13 +21,13 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/perses/perses/pkg/model/api/config"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func newCORSServer(t *testing.T, conf config.CORSConfig) *echo.Echo {
 	t.Helper()
 	conf.Enable = true
-	require.NoError(t, conf.Verify())
+	// The middleware tests cover how echo matches the origins, including configurations that
+	// config validation now rejects.
 	e := echo.New()
 	e.Use(CORS(conf))
 	e.GET("/api/v1/projects", func(c *echo.Context) error {
