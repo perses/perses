@@ -111,10 +111,28 @@ cue-eval:
 .PHONY: cue-gen
 cue-gen:
 	@echo ">> Generate CUE definitions from golang datamodel"
-	@for pkg in $$($(GO) list github.com/perses/perses/pkg/model/api/v1/...); do \
-		$(CUE) get go $$pkg; \
-	done
+	# CUE probes Go outside the module, so put the selected toolchain on PATH.
+	# The Go-only generic set has no CUE package; its JSON form is defined in metadata_patch.cue.
+	@set -e; export PATH="$$($(GO) env GOROOT)/bin:$$PATH"; \
+	$(CUE) get go --omit='*.*.Unmarshal*,github.com/perses/common/set.Set' github.com/perses/perses/pkg/model/api/v1/...
 	cp -r cue.mod/gen/github.com/perses/perses/pkg/model/* cue/model/ && rm -r cue.mod/gen
+	# Omitting custom unmarshallers exposes generated fields that need adjustment to match Go validation: require kind in input instead of supplying it.
+	sed -i '/^#Project: {/,/^}/ s/^\([[:space:]]*kind\):/\1!:/' cue/model/api/v1/project_go_gen.cue
+	sed -i '/^#FolderItem: {/,/^}/ s/^\([[:space:]]*kind\):/\1!:/; /^#Folder: {/,/^}/ s/^\([[:space:]]*kind\):/\1!:/' cue/model/api/v1/folder_go_gen.cue
+	# The generated types reject null, but Go's JSON decoder accepts it for these non-pointer structs and slices, thus we want to allow null in the CUE definitions.
+	sed -i 's/spec?: *#ProjectSpec/spec?: null | #ProjectSpec/' cue/model/api/v1/project_go_gen.cue
+	sed -i 's/items?: *\[\.\.\.#FolderItem\]/items?: null | [...#FolderItem]/; s/spec: *#FolderSpec/spec: null | #FolderSpec/' cue/model/api/v1/folder_go_gen.cue
+	# Go's decoder accepts null for metadata's time and version fields too.
+	sed -i 's/\(createdAt:\|updatedAt:\) *time.Time/\1 null | time.Time/; s/version: *uint64/version: null | uint64/' cue/model/api/v1/metadata_go_gen.cue
+	$(CUE) fmt cue/model/api/v1/project_go_gen.cue cue/model/api/v1/folder_go_gen.cue cue/model/api/v1/metadata_go_gen.cue
+	# Fail generation if the generated shapes change and the rewrites stop matching.
+	@test "$$(grep -c '^[[:space:]]*kind!:' cue/model/api/v1/project_go_gen.cue)" -eq 1
+	@test "$$(grep -c '^[[:space:]]*kind!:' cue/model/api/v1/folder_go_gen.cue)" -eq 2
+	@grep -q 'spec?: *null | #ProjectSpec' cue/model/api/v1/project_go_gen.cue
+	@grep -q 'spec: *null | #FolderSpec' cue/model/api/v1/folder_go_gen.cue
+	@test "$$(grep -c 'items?: *null | \[\.\.\.#FolderItem\]' cue/model/api/v1/folder_go_gen.cue)" -eq 2
+	@test "$$(grep -Ec '^[[:space:]]*(createdAt|updatedAt): *null \| time.Time' cue/model/api/v1/metadata_go_gen.cue)" -eq 4
+	@test "$$(grep -c 'version: *null | uint64' cue/model/api/v1/metadata_go_gen.cue)" -eq 2
 	find cue/model -name "*.cue" -exec sed -i 's/\"github.com\/perses\/perses\/pkg/\"github.com\/perses\/perses\/cue/g' {} \;
 	find cue/model -name "*.cue" -exec sed -i 's/\"github.com\/perses\/spec\/go/\"github.com\/perses\/spec\/cue/g' {} \;
 

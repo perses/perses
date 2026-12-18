@@ -43,13 +43,12 @@ spec: {
 				_calcs: *#panel.options.legend.calcs | []
 				if _calcs != [] {
 					values: [for calc in _calcs
-						if (commonMigrate.#mapping.calc[calc] != _|_) {commonMigrate.#mapping.calc[calc]},
-					]
+					if (commonMigrate.#mapping.calc[calc] != _|_) {commonMigrate.#mapping.calc[calc]}]
 				}
 			}
 			if #panel.type == "graph" {
 				#rightSide: *#panel.legend.rightSide | false
-				position: [// switch
+				position: [ // switch
 					if #rightSide {"right"},
 					"bottom",
 				][0]
@@ -59,11 +58,10 @@ spec: {
 					"list",
 				][0]
 				values: [for oldCalc, newCalc in commonMigrate.#mapping.calc
-					if #panel.legend[oldCalc] != _|_
-					if #panel.legend[oldCalc] == true {
-						newCalc
-					},
-				]
+				if #panel.legend[oldCalc] != _|_
+				if #panel.legend[oldCalc] == true {
+					newCalc
+				}]
 			}
 		}
 	}
@@ -84,7 +82,7 @@ spec: {
 		}
 	}
 
-	#min: [// switch
+	#min: [ // switch
 		if (*#panel.fieldConfig.defaults.min | null) != null {
 			#panel.fieldConfig.defaults.min
 		},
@@ -97,7 +95,7 @@ spec: {
 		yAxis: min: #min
 	}
 
-	#max: [// switch
+	#max: [ // switch
 		if (*#panel.fieldConfig.defaults.max | null) != null {
 			#panel.fieldConfig.defaults.max
 		},
@@ -110,7 +108,7 @@ spec: {
 		yAxis: max: #max
 	}
 
-	#logBase: [// switch
+	#logBase: [ // switch
 		if (*#panel.fieldConfig.defaults.logBase | null) != null {
 			#panel.fieldConfig.defaults.logBase
 		},
@@ -133,7 +131,7 @@ spec: {
 		thresholds: {
 			// defaultColor: TODO how to fill this one?
 			steps: [for _, step in #steps if step.value != _|_ {
-				value: [// switch
+				value: [ // switch
 					if step.value == null {0},
 					step.value,
 				][0]
@@ -178,7 +176,7 @@ spec: {
 
 	#drawStyle: *#panel.fieldConfig.defaults.custom.drawStyle | null
 	if #drawStyle != null {
-		visual: display: [// switch
+		visual: display: [ // switch
 			if #drawStyle == "bars" {"bar"},
 			"line",
 		][0]

@@ -18,7 +18,7 @@ spec: {
 	a: string
 	b: {
 		c?: bool
-		d: [...#e]
+		d:  [...#e]
 	}
 }
 
