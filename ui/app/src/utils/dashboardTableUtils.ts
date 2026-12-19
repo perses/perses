@@ -17,6 +17,7 @@ import { intlFormatDistance } from 'date-fns';
 
 import type { DashboardListRow } from '../components/DashboardList/DashboardList';
 import type { DashboardTreeTableRow } from '../components/DashboardList/DashboardTreeList';
+import { compareNaturally } from './sortUtils';
 
 export interface RowWithOriginal<TData> {
   original: TData;
@@ -39,7 +40,7 @@ export function sortDashboardTableStringColumn(
   if (kindOrder !== 0) {
     return kindOrder;
   }
-  return a[field].localeCompare(b[field]);
+  return compareNaturally(a[field], b[field]);
 }
 
 /**
