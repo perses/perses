@@ -43,6 +43,8 @@ type SearchResult struct {
 	Metadata api.Metadata `json:"metadata" yaml:"metadata"`
 	// DisplayName is the string that will be used for the search display.
 	DisplayName string `json:"displayName" yaml:"displayName"`
+	// Variables are the dashboard variable names. Set by a tag search.
+	Variables []string `json:"variables,omitempty" yaml:"variables,omitempty"`
 	// FieldMatch is the field of the resource that matches the query. Its fields are serialized with the ones of the
 	// result. It is nil when the resources are listed, i.e. when the query is empty, which keeps the result small.
 	*FieldMatch `yaml:",inline"`
@@ -64,12 +66,14 @@ type FieldMatch struct {
 	Intervals []MatchingInterval `json:"intervals,omitempty" yaml:"intervals,omitempty"`
 	// Score is the score of the match, the higher the score, the better the match.
 	// When there is a perfect match, then the number is infinite.
+	// It can be equal to 0 if the query is empty.
 	Score uint64 `json:"score,omitempty" yaml:"score,omitempty"`
 }
 
 type Query struct {
-	Project string `query:"project"`
-	Query   string `query:"query"`
+	Project string   `query:"project"`
+	Query   string   `query:"query"`
+	Tags    []string `query:"tag"`
 }
 
 type matcher struct {
