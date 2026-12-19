@@ -30,6 +30,7 @@ import {
   useIsLockModeAvailable,
 } from '../../../context/Config';
 import { useUserPreferences } from '../../../context/UserPreferences';
+import { useDashboardApi } from '../../../model/dashboard-api';
 import { useDatasourceApi } from '../../../model/datasource-api';
 import { useGlobalVariableList } from '../../../model/global-variable-client';
 import { useProject } from '../../../model/project-client';
@@ -67,6 +68,7 @@ export function HelperDashboardView(props: GenericDashboardViewProps): ReactElem
   const isKeyboardShortcutsEnabled = useIsKeyboardShortcutsEnabled();
   const isLockModeAvailable = useIsLockModeAvailable();
   const datasourceApi = useDatasourceApi();
+  const dashboardApi = useDashboardApi();
   const pluginLoader = useRemotePluginLoader();
 
   // Collect the Project variables and setup external variables from it
@@ -120,6 +122,7 @@ export function HelperDashboardView(props: GenericDashboardViewProps): ReactElem
                   key={`${dashboardResource.metadata.project}/${dashboardResource.metadata.name}`}
                   dashboardResource={dashboardResource}
                   datasourceApi={datasourceApi}
+                  dashboardApi={dashboardApi}
                   externalVariableDefinitions={externalVariableDefinitions}
                   dashboardTitleComponent={
                     <ProjectBreadcrumbs
