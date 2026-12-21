@@ -1,0 +1,48 @@
+{
+  "title": "Test Dashboard",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Panel 1",
+      "type": "timeseries",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "series A"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff0000"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(metric[5m])",
+          "legendFormat": "series A"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(other_metric[5m])",
+          "legendFormat": "series B"
+        }
+      ]
+    }
+  ]
+}
