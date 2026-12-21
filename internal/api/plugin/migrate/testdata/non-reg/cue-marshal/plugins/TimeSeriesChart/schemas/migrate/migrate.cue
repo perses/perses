@@ -42,8 +42,10 @@ spec: {
 
 				_calcs: *#panel.options.legend.calcs | []
 				if _calcs != [] {
-					values: [for calc in _calcs
-					if (commonMigrate.#mapping.calc[calc] != _|_) {commonMigrate.#mapping.calc[calc]}]
+					values: [
+						for calc in _calcs
+						if (commonMigrate.#mapping.calc[calc] != _|_) {commonMigrate.#mapping.calc[calc]},
+					]
 				}
 			}
 			if #panel.type == "graph" {
@@ -57,11 +59,13 @@ spec: {
 					if #alignAsTable {"table"},
 					"list",
 				][0]
-				values: [for oldCalc, newCalc in commonMigrate.#mapping.calc
-				if #panel.legend[oldCalc] != _|_
-				if #panel.legend[oldCalc] == true {
-					newCalc
-				}]
+				values: [
+					for oldCalc, newCalc in commonMigrate.#mapping.calc
+					if #panel.legend[oldCalc] != _|_
+					if #panel.legend[oldCalc] == true {
+						newCalc
+					},
+				]
 			}
 		}
 	}
@@ -130,13 +134,15 @@ spec: {
 	if #steps != null if #mode != "off" {
 		thresholds: {
 			// defaultColor: TODO how to fill this one?
-			steps: [for _, step in #steps if step.value != _|_ {
-				value: [ // switch
-					if step.value == null {0},
-					step.value,
-				][0]
-				color: *commonMigrate.#mapping.color[step.color] | step.color // TODO how to manage the overrides part?
-			}]
+			steps: [
+				for _, step in #steps if step.value != _|_ {
+					value: [ // switch
+						if step.value == null {0},
+						step.value,
+					][0]
+					color: *commonMigrate.#mapping.color[step.color] | step.color // TODO how to manage the overrides part?
+				},
+			]
 		}
 	}
 
@@ -229,7 +235,9 @@ spec: {
 	]
 
 	// don't keep elements that just define the queryIndex
-	#querySettingsFiltered: [for qs in #querySettings if len(qs) > 1 {qs}]
+	#querySettingsFiltered: [
+		for qs in #querySettings if len(qs) > 1 {qs},
+	]
 	if len(#querySettingsFiltered) != 0 {
 		querySettings: #querySettingsFiltered
 	}

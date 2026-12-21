@@ -53,8 +53,10 @@ v1.#Dashboard & {
 		if #variables != _|_ {
 			variables: #variables
 		}
-		panels:  {for group in #panelGroups {group.panels}}
-		layouts: [for group in #panelGroups {group.layout}]
+		panels: {for group in #panelGroups {group.panels}}
+		layouts: [
+			for group in #panelGroups {group.layout},
+		]
 		if #duration != _|_ {
 			duration: #duration
 		}
