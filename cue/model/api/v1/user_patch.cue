@@ -19,16 +19,20 @@ package v1
 #UserSpec: {
 	// Redeclared from the generated file: CUE references are lexical, so the
 	// fields used by the conditions below must be declared in this struct.
-	nativeProvider?: {
-		password?:     string
-		passwordHash?: string
-		// password and passwordHash are mutually exclusive.
-		if (*password | "") != "" {
-			passwordHash?: ""
+	nativeProvider?: _
+
+	if (*nativeProvider | null) != null {
+		nativeProvider: {
+			password?:     string
+			passwordHash?: string
+			// password and passwordHash are mutually exclusive.
+			if (*password | "") != "" {
+				passwordHash?: ""
+			}
 		}
-	}
-	// The native credentials and the OAuth providers are mutually exclusive.
-	if (*nativeProvider.password | "") != "" || (*nativeProvider.passwordHash | "") != "" {
-		oauthProviders?: []
+		// The native credentials and the OAuth providers are mutually exclusive.
+		if (*nativeProvider.password | "") != "" || (*nativeProvider.passwordHash | "") != "" {
+			oauthProviders?: null | []
+		}
 	}
 }

@@ -129,6 +129,7 @@ cue-gen:
 	# The generated types reject null, but Go's JSON decoder accepts it for these non-pointer structs and slices, thus we want to allow null in the CUE definitions.
 	sed -i 's/spec?: *#ProjectSpec/spec?: null | #ProjectSpec/' cue/model/api/v1/project_go_gen.cue
 	sed -i '/^#User: {/,/^}/ s/spec: *#UserSpec/spec?: null | #UserSpec/' cue/model/api/v1/user_go_gen.cue
+	sed -i 's/nativeProvider?: *#NativeProvider/nativeProvider?: null | #NativeProvider/; s/oauthProviders?: *\[\.\.\.#OAuthProvider\]/oauthProviders?: null | [...#OAuthProvider]/' cue/model/api/v1/user_go_gen.cue
 	sed -i 's/items?: *\[\.\.\.#FolderItem\]/items?: null | [...#FolderItem]/; s/spec: *#FolderSpec/spec: null | #FolderSpec/' cue/model/api/v1/folder_go_gen.cue
 	# Go's decoder accepts null for metadata's time and version fields too.
 	sed -i 's/\(createdAt:\|updatedAt:\) *time.Time/\1 null | time.Time/; s/version: *uint64/version: null | uint64/' cue/model/api/v1/metadata_go_gen.cue
@@ -150,6 +151,8 @@ cue-gen:
 	@grep -qx '#Scope: #enumScope' cue/model/api/v1/role/scope_go_gen.cue
 	@grep -q 'spec?: *null | #ProjectSpec' cue/model/api/v1/project_go_gen.cue
 	@grep -q 'spec?: *null | #UserSpec' cue/model/api/v1/user_go_gen.cue
+	@grep -q 'nativeProvider?: *null | #NativeProvider' cue/model/api/v1/user_go_gen.cue
+	@grep -q 'oauthProviders?: *null | \[\.\.\.#OAuthProvider\]' cue/model/api/v1/user_go_gen.cue
 	@grep -q 'spec: *null | #FolderSpec' cue/model/api/v1/folder_go_gen.cue
 	@test "$$(grep -c 'items?: *null | \[\.\.\.#FolderItem\]' cue/model/api/v1/folder_go_gen.cue)" -eq 2
 	@test "$$(grep -Ec '^[[:space:]]*(createdAt|updatedAt): *null \| time.Time' cue/model/api/v1/metadata_go_gen.cue)" -eq 4
