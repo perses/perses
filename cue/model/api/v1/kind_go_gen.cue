@@ -8,20 +8,20 @@ package v1
 
 #enumKind:
 	#KindDashboard |
-	#KindDatasource |
-	#KindEphemeralDashboard |
-	#KindFolder |
-	#KindGlobalDatasource |
-	#KindGlobalRole |
-	#KindGlobalRoleBinding |
-	#KindGlobalVariable |
-	#KindGlobalSecret |
-	#KindProject |
-	#KindRole |
-	#KindRoleBinding |
-	#KindSecret |
-	#KindUser |
-	#KindVariable
+		#KindDatasource |
+		#KindEphemeralDashboard |
+		#KindFolder |
+		#KindGlobalDatasource |
+		#KindGlobalRole |
+		#KindGlobalRoleBinding |
+		#KindGlobalVariable |
+		#KindGlobalSecret |
+		#KindProject |
+		#KindRole |
+		#KindRoleBinding |
+		#KindSecret |
+		#KindUser |
+		#KindVariable
 
 #KindDashboard:          #Kind & "Dashboard"
 #KindDatasource:         #Kind & "Datasource"

@@ -9,6 +9,7 @@ import "github.com/perses/perses/cue/model/api/v1/role"
 #RoleInterface: _
 
 #RoleSpec: {
+
 	// List of permissions owned by the role
 	permissions: [...role.#Permission] @go(Permissions,[]role.Permission)
 }

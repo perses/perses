@@ -24,9 +24,9 @@ package v1
 }
 
 #UserSpec: {
-	firstName?:      string          @go(FirstName)
-	lastName?:       string          @go(LastName)
-	nativeProvider?: #NativeProvider @go(NativeProvider)
+	firstName?:      string              @go(FirstName)
+	lastName?:       string              @go(LastName)
+	nativeProvider?: #NativeProvider     @go(NativeProvider)
 	oauthProviders?: [...#OAuthProvider] @go(OauthProviders,[]OAuthProvider)
 }
 

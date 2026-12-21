@@ -32,7 +32,7 @@ import (
 
 #input: [...varBuilder]
 
-_datasourceName=#datasourceName?: string
+#datasourceName~(_datasourceName)?: string
 
 #input: [for i, _ in #input {
 	// For each variable, append previous variables as "dependencies" for it.
@@ -51,5 +51,5 @@ _datasourceName=#datasourceName?: string
 variables: [for i in #input {i.variable}]
 
 // generate a query param string to be used in urls
-_varNames: [for v in variables {"var-\(v.spec.name)=$\(v.spec.name)"}]
+_varNames:   [for v in variables {"var-\(v.spec.name)=$\(v.spec.name)"}]
 queryParams: strings.Join(_varNames, "&")

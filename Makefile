@@ -111,7 +111,9 @@ cue-eval:
 .PHONY: cue-gen
 cue-gen:
 	@echo ">> Generate CUE definitions from golang datamodel"
-	@for pkg in $$($(GO) list github.com/perses/perses/pkg/model/api/v1/...); do \
+	# CUE probes Go outside the module, so put the selected toolchain on PATH.
+	@set -e; goroot=$$($(GO) env GOROOT); export PATH="$$goroot/bin:$$PATH"; \
+	for pkg in $$($(GO) list github.com/perses/perses/pkg/model/api/v1/...); do \
 		$(CUE) get go $$pkg; \
 	done
 	cp -r cue.mod/gen/github.com/perses/perses/pkg/model/* cue/model/ && rm -r cue.mod/gen
