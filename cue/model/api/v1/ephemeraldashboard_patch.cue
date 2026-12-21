@@ -15,7 +15,7 @@ package v1
 
 import "github.com/perses/spec/cue/dashboard"
 
-#EphemeralDashboard: kind!: =~"(?i)^EphemeralDashboard$"
+#EphemeralDashboard: kind!: #KindEphemeralDashboard
 
 // The pinned dashboard schema omits annotations. Remove this when the dependency includes perses/spec#150.
 #EphemeralDashboardSpec: annotations?: null | [...dashboard.#AnnotationSpec]

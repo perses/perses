@@ -14,11 +14,11 @@
 package v1
 
 #GlobalDatasource: {
-	kind: *#KindGlobalDatasource | =~"(?i)^GlobalDatasource$"
+	kind: #KindGlobalDatasource
 	spec: default: *false | bool
 }
 
 #Datasource: {
-	kind: *#KindDatasource | =~"(?i)^Datasource$"
+	kind: #KindDatasource
 	spec: default: *false | bool
 }

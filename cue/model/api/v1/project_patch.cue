@@ -13,4 +13,4 @@
 
 package v1
 
-#Project: kind!: =~"(?i)^Project$"
+#Project: kind!: #KindProject

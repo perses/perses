@@ -13,9 +13,9 @@
 
 package v1
 
-#GlobalRole: kind!: =~"(?i)^GlobalRole$"
+#GlobalRole: kind!: #KindGlobalRole
 
-#Role: kind!: =~"(?i)^Role$"
+#Role: kind!: #KindRole
 
 // A project role cannot target global resources. Keep this list in sync with IsGlobalScope on the Golang side.
 #Role: spec: permissions: [...{

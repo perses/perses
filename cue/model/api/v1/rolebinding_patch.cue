@@ -13,13 +13,13 @@
 
 package v1
 
-#GlobalRoleBinding: kind!: =~"(?i)^GlobalRoleB[i\u0130]nd[i\u0130]ng$"
+#GlobalRoleBinding: kind!: #KindGlobalRoleBinding
 
-#RoleBinding: kind!: =~"(?i)^RoleB[i\u0130]nd[i\u0130]ng$"
+#RoleBinding: kind!: #KindRoleBinding
 
 // Reproduce the validation done on the Golang side.
 #Subject: {
-	kind!: =~"(?i)^User$"
+	kind!: #KindUser
 	name:  !=""
 }
 

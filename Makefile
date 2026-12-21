@@ -124,6 +124,8 @@ cue-gen:
 	sed -Ei '/^#(User|EphemeralDashboard): \{/,/^}/ s/^([[:space:]]*kind):/\1!:/' cue/model/api/v1/user_go_gen.cue cue/model/api/v1/ephemeraldashboard_go_gen.cue
 	# Native authorization uses the canonical action and scope values.
 	sed -Ei 's/^#(Action|Scope): string \/\/ (#enum(Action|Scope))$$/#\1: \2/; s/^(#[[:alnum:]]+: *)#(Action|Scope) \& /\1/' cue/model/api/v1/role/action_go_gen.cue cue/model/api/v1/role/scope_go_gen.cue
+	# Kinds are case-sensitive: only the canonical values are accepted.
+	sed -Ei 's/^#Kind: string \/\/ #enumKind$$/#Kind: #enumKind/; s/^(#Kind[[:alnum:]]+: *)#Kind \& /\1/' cue/model/api/v1/kind_go_gen.cue
 	# The generated types reject null, but Go's JSON decoder accepts it for these non-pointer structs and slices, thus we want to allow null in the CUE definitions.
 	sed -i 's/spec?: *#ProjectSpec/spec?: null | #ProjectSpec/' cue/model/api/v1/project_go_gen.cue
 	sed -i '/^#User: {/,/^}/ s/spec: *#UserSpec/spec?: null | #UserSpec/' cue/model/api/v1/user_go_gen.cue
@@ -135,7 +137,7 @@ cue-gen:
 	# Go treats null credentials as unset.
 	sed -Ei '/^#OAuth: \{/,/^}/ s/^([[:space:]]*clientSecret(File)?:) *string/\1 null | string/' cue/model/api/v1/secret/oauth_go_gen.cue
 	sed -Ei '/^#(BasicAuth|Authorization): \{/,/^}/ s/^([[:space:]]*(password|credentials)(File)?\?:) *string/\1 null | string/' cue/model/api/v1/secret/basic_auth_go_gen.cue cue/model/api/v1/secret/authorization_go_gen.cue
-	$(CUE) fmt $(addprefix cue/model/api/v1/,$(addsuffix _go_gen.cue,project folder role rolebinding user ephemeraldashboard metadata role/action role/scope secret/oauth secret/basic_auth secret/authorization))
+	$(CUE) fmt $(addprefix cue/model/api/v1/,$(addsuffix _go_gen.cue,project folder role rolebinding user ephemeraldashboard kind metadata role/action role/scope secret/oauth secret/basic_auth secret/authorization))
 	# Fail generation if the generated shapes change and the rewrites stop matching.
 	@test "$$(grep -c '^[[:space:]]*kind!:' cue/model/api/v1/project_go_gen.cue)" -eq 1
 	@test "$$(grep -c '^[[:space:]]*kind!:' cue/model/api/v1/folder_go_gen.cue)" -eq 2
@@ -143,6 +145,7 @@ cue-gen:
 	@test "$$(grep -c '^[[:space:]]*kind!:' cue/model/api/v1/rolebinding_go_gen.cue)" -eq 3
 	@test "$$(grep -c '^[[:space:]]*kind!:' cue/model/api/v1/user_go_gen.cue)" -eq 1
 	@test "$$(grep -c '^[[:space:]]*kind!:' cue/model/api/v1/ephemeraldashboard_go_gen.cue)" -eq 1
+	@grep -qx '#Kind: #enumKind' cue/model/api/v1/kind_go_gen.cue
 	@grep -qx '#Action: #enumAction' cue/model/api/v1/role/action_go_gen.cue
 	@grep -qx '#Scope: #enumScope' cue/model/api/v1/role/scope_go_gen.cue
 	@grep -q 'spec?: *null | #ProjectSpec' cue/model/api/v1/project_go_gen.cue

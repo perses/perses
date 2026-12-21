@@ -33,7 +33,7 @@ func TestGeneratedResourceValidation(t *testing.T) {
 		wantErr bool
 	}{
 		{"project", "#Project", `{"kind":"Project","metadata":{"name":"p"}}`, false},
-		{"project mixed-case kind", "#Project", `{"kind":"pRoJeCt","metadata":{"name":"p"}}`, false},
+		{"project lowercase kind", "#Project", `{"kind":"project","metadata":{"name":"p"}}`, true},
 		{"project null spec", "#Project", `{"kind":"Project","metadata":{"name":"p"},"spec":null}`, false},
 		{"project null server metadata", "#Project", `{"kind":"Project","metadata":{"name":"p","createdAt":null,"updatedAt":null,"version":null,"tags":null}}`, false},
 		{"project missing kind", "#Project", `{"metadata":{"name":"p"}}`, true},
@@ -54,8 +54,8 @@ func TestGeneratedResourceValidation(t *testing.T) {
 		{"folder missing kind", "#Folder", `{"metadata":{"name":"f","project":"p"},"spec":{}}`, true},
 		{"folder wrong kind", "#Folder", `{"kind":"Project","metadata":{"name":"f","project":"p"},"spec":{}}`, true},
 		{"nested folder", "#Folder", `{"kind":"Folder","metadata":{"name":"f","project":"p"},"spec":{"items":[{"kind":"Folder","name":"a","items":[{"kind":"Dashboard","name":"d"}]},{"kind":"Dashboard","name":"other"}]}}`, false},
-		{"nested mixed-case kinds", "#Folder", `{"kind":"folder","metadata":{"name":"f","project":"p"},"spec":{"items":[{"kind":"fOlDeR","name":"a","items":[{"kind":"dashboard","name":"d"}]}]}}`, false},
-		{"nested dashboard kind with long s", "#Folder", `{"kind":"Folder","metadata":{"name":"f","project":"p"},"spec":{"items":[{"kind":"Folder","name":"a","items":[{"kind":"Da\u017fhboard","name":"d","items":[{"kind":"Dashboard","name":"child"}]}]}]}}`, true},
+		{"folder lowercase kind", "#Folder", `{"kind":"folder","metadata":{"name":"f","project":"p"},"spec":{}}`, true},
+		{"nested lowercase item kind", "#Folder", `{"kind":"Folder","metadata":{"name":"f","project":"p"},"spec":{"items":[{"kind":"Folder","name":"a","items":[{"kind":"dashboard","name":"d"}]}]}}`, true},
 		{"missing item kind", "#Folder", `{"kind":"Folder","metadata":{"name":"f","project":"p"},"spec":{"items":[{"name":"a"}]}}`, true},
 		{"wrong item kind", "#Folder", `{"kind":"Folder","metadata":{"name":"f","project":"p"},"spec":{"items":[{"kind":"Project","name":"a"}]}}`, true},
 		{"missing item name", "#Folder", `{"kind":"Folder","metadata":{"name":"f","project":"p"},"spec":{"items":[{"kind":"Dashboard","name":""}]}}`, true},
@@ -65,7 +65,6 @@ func TestGeneratedResourceValidation(t *testing.T) {
 		{"duplicate sibling folders", "#Folder", `{"kind":"Folder","metadata":{"name":"f","project":"p"},"spec":{"items":[{"kind":"Folder","name":"a"},{"kind":"Folder","name":"a"}]}}`, true},
 		{"duplicate nested sibling folders", "#Folder", `{"kind":"Folder","metadata":{"name":"f","project":"p"},"spec":{"items":[{"kind":"Folder","name":"a","items":[{"kind":"Folder","name":"b"},{"kind":"Folder","name":"b"}]}]}}`, true},
 		{"duplicate dashboards across branches", "#Folder", `{"kind":"Folder","metadata":{"name":"f","project":"p"},"spec":{"items":[{"kind":"Dashboard","name":"d"},{"kind":"Folder","name":"a","items":[{"kind":"Dashboard","name":"d"}]}]}}`, true},
-		{"duplicate dashboards with mixed-case kinds", "#Folder", `{"kind":"Folder","metadata":{"name":"f","project":"p"},"spec":{"items":[{"kind":"Dashboard","name":"d"},{"kind":"folder","name":"a","items":[{"kind":"dashboard","name":"d"}]}]}}`, true},
 		{"same folder in different branches", "#Folder", `{"kind":"Folder","metadata":{"name":"f","project":"p"},"spec":{"items":[{"kind":"Folder","name":"a","items":[{"kind":"Folder","name":"same"}]},{"kind":"Folder","name":"b","items":[{"kind":"Folder","name":"same"}]}]}}`, false},
 		{"folder and dashboard sharing a name", "#Folder", `{"kind":"Folder","metadata":{"name":"f","project":"p"},"spec":{"items":[{"kind":"Folder","name":"same"},{"kind":"Dashboard","name":"same"}]}}`, false},
 	}
@@ -198,8 +197,8 @@ func TestPatchedDefinitionValidation(t *testing.T) {
 		{"role with user scope", "#Role", role(`"User"`), &v1.Role{}, true},
 
 		{"role binding", "#RoleBinding", roleBinding(`{"role":"r","subjects":[{"kind":"User","name":"alice"}]}`), &v1.RoleBinding{}, false},
-		{"role binding kind with dotted capital I", "#RoleBinding", `{"kind":"RoleB\u0130nding",` + roleMetadata + `,"spec":{"role":"r","subjects":[{"kind":"User","name":"alice"}]}}`, &v1.RoleBinding{}, false},
-		{"role binding with mixed-case subject kind", "#RoleBinding", roleBinding(`{"role":"r","subjects":[{"kind":"uSeR","name":"alice"}]}`), &v1.RoleBinding{}, false},
+		{"role binding lowercase kind", "#RoleBinding", `{"kind":"rolebinding",` + roleMetadata + `,"spec":{"role":"r","subjects":[{"kind":"User","name":"alice"}]}}`, &v1.RoleBinding{}, true},
+		{"role binding with lowercase subject kind", "#RoleBinding", roleBinding(`{"role":"r","subjects":[{"kind":"user","name":"alice"}]}`), &v1.RoleBinding{}, true},
 		{"role binding with missing subject kind", "#RoleBinding", roleBinding(`{"role":"r","subjects":[{"name":"alice"}]}`), &v1.RoleBinding{}, true},
 		{"role binding missing kind", "#RoleBinding", `{"metadata":{"name":"r","project":"p"},"spec":{"role":"r","subjects":[{"kind":"User","name":"alice"}]}}`, &v1.RoleBinding{}, true},
 		{"role binding wrong kind", "#RoleBinding", `{"kind":"GlobalRoleBinding",` + roleMetadata + `,"spec":{"role":"r","subjects":[{"kind":"User","name":"alice"}]}}`, &v1.RoleBinding{}, true},
@@ -228,8 +227,8 @@ func TestPatchedDefinitionValidation(t *testing.T) {
 
 		{"ephemeral dashboard", "#EphemeralDashboard", `{"kind":"EphemeralDashboard","metadata":{"name":"d","project":"p"},"spec":{"ttl":"1m","panels":{},"layouts":[],"duration":"1h"}}`, &v1.EphemeralDashboard{}, false},
 		{"ephemeral dashboard with annotation", "#EphemeralDashboard", `{"kind":"EphemeralDashboard","metadata":{"name":"d","project":"p"},"spec":{"ttl":"1m","panels":{},"layouts":[],"duration":"1h","annotations":[{"display":{"name":"Deploys"},"plugin":{"kind":"TestAnnotation","spec":{}}}]}}`, &v1.EphemeralDashboard{}, false},
-		{"partial entity with mixed-case kind", "#PartialEntity", `{"kind":"gLoBaLrOlE","metadata":{"name":"r"}}`, &v1.PartialEntity{}, false},
-		{"partial entity kind with long s", "#PartialEntity", `{"kind":"Da\u017fhboard","metadata":{"name":"d"}}`, &v1.PartialEntity{}, true},
+		{"partial entity", "#PartialEntity", `{"kind":"GlobalRole","metadata":{"name":"r"}}`, &v1.PartialEntity{}, false},
+		{"partial entity with mixed-case kind", "#PartialEntity", `{"kind":"globalRole","metadata":{"name":"r"}}`, &v1.PartialEntity{}, true},
 		{"partial entity with unknown kind", "#PartialEntity", `{"kind":"GlobalRol","metadata":{"name":"r"}}`, &v1.PartialEntity{}, true},
 		{"ephemeral dashboard missing kind", "#EphemeralDashboard", `{"metadata":{"name":"d","project":"p"},"spec":{"ttl":"1m","panels":{},"layouts":[],"duration":"1h"}}`, &v1.EphemeralDashboard{}, true},
 		{"ephemeral dashboard wrong kind", "#EphemeralDashboard", `{"kind":"Dashboard","metadata":{"name":"d","project":"p"},"spec":{"ttl":"1m","panels":{},"layouts":[],"duration":"1h"}}`, &v1.EphemeralDashboard{}, true},

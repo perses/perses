@@ -4,7 +4,7 @@
 
 package v1
 
-#Kind: string // #enumKind
+#Kind: #enumKind
 
 #enumKind:
 	#KindDashboard |
@@ -23,18 +23,18 @@ package v1
 		#KindUser |
 		#KindVariable
 
-#KindDashboard:          #Kind & "Dashboard"
-#KindDatasource:         #Kind & "Datasource"
-#KindEphemeralDashboard: #Kind & "EphemeralDashboard"
-#KindFolder:             #Kind & "Folder"
-#KindGlobalDatasource:   #Kind & "GlobalDatasource"
-#KindGlobalRole:         #Kind & "GlobalRole"
-#KindGlobalRoleBinding:  #Kind & "GlobalRoleBinding"
-#KindGlobalVariable:     #Kind & "GlobalVariable"
-#KindGlobalSecret:       #Kind & "GlobalSecret"
-#KindProject:            #Kind & "Project"
-#KindRole:               #Kind & "Role"
-#KindRoleBinding:        #Kind & "RoleBinding"
-#KindSecret:             #Kind & "Secret"
-#KindUser:               #Kind & "User"
-#KindVariable:           #Kind & "Variable"
+#KindDashboard:          "Dashboard"
+#KindDatasource:         "Datasource"
+#KindEphemeralDashboard: "EphemeralDashboard"
+#KindFolder:             "Folder"
+#KindGlobalDatasource:   "GlobalDatasource"
+#KindGlobalRole:         "GlobalRole"
+#KindGlobalRoleBinding:  "GlobalRoleBinding"
+#KindGlobalVariable:     "GlobalVariable"
+#KindGlobalSecret:       "GlobalSecret"
+#KindProject:            "Project"
+#KindRole:               "Role"
+#KindRoleBinding:        "RoleBinding"
+#KindSecret:             "Secret"
+#KindUser:               "User"
+#KindVariable:           "Variable"

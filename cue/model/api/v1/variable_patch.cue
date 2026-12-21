@@ -15,9 +15,9 @@ package v1
 
 import "github.com/perses/spec/cue/dashboard/variable"
 
-#Variable: kind: *#KindVariable | =~"(?i)^Var[i\u0130]able$"
+#Variable: kind: #KindVariable
 
-#GlobalVariable: kind: *#KindGlobalVariable | =~"(?i)^GlobalVar[i\u0130]able$"
+#GlobalVariable: kind: #KindGlobalVariable
 
 // The content of spec depends on the kind, which Go types cannot express.
 #VariableSpec: {

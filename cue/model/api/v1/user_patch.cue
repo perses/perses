@@ -13,7 +13,7 @@
 
 package v1
 
-#User: kind!: =~"(?i)^User$"
+#User: kind!: #KindUser
 
 // Reproduce the validation done on the Golang side.
 #UserSpec: {

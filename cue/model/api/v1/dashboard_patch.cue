@@ -13,4 +13,4 @@
 
 package v1
 
-#Dashboard: kind: *#KindDashboard | =~"(?i)^Dashboard$"
+#Dashboard: kind: #KindDashboard
