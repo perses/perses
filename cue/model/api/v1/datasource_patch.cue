@@ -11,19 +11,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import (
-	"github.com/perses/spec/cue/datasource"
-)
+package v1
 
 #GlobalDatasource: {
-	kind:     #KindGlobalDatasource @go(Kind)
-	metadata: #Metadata             @go(Metadata)
-	spec:     datasource.#Spec      @go(Spec)
-	source?:  null | #Source        @go(Source,*Source)
+	kind: #KindGlobalDatasource
+	spec: default: *false | bool
 }
 
 #Datasource: {
-	kind:     #KindDatasource  @go(Kind)
-	metadata: #ProjectMetadata @go(Metadata)
-	spec:     datasource.#Spec @go(Spec)
+	kind: #KindDatasource
+	spec: default: *false | bool
 }

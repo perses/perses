@@ -16,7 +16,6 @@ package v1
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 
 	modelAPI "github.com/perses/perses/pkg/model/api"
 )
@@ -89,12 +88,8 @@ func (k *Kind) validate() error {
 	if len(*k) == 0 {
 		return fmt.Errorf("kind cannot be empty")
 	}
-	kind, err := GetKind(string(*k))
-	if err != nil {
-		return err
-	}
-	*k = *kind
-	return nil
+	_, err := GetKind(string(*k))
+	return err
 }
 
 // GetStruct return a pointer to an empty struct that matches the kind passed as a parameter.
@@ -144,55 +139,11 @@ func IsGlobal(kind Kind) bool {
 	}
 }
 
-// GetKind parse string to Kind (not case-sensitive)
+// GetKind parses a string to a Kind. The match is case-sensitive: only the canonical kinds are accepted.
 func GetKind(kind string) (*Kind, error) {
-	switch strings.ToLower(kind) {
-	case strings.ToLower(string(KindDashboard)):
-		result := KindDashboard
-		return &result, nil
-	case strings.ToLower(string(KindDatasource)):
-		result := KindDatasource
-		return &result, nil
-	case strings.ToLower(string(KindEphemeralDashboard)):
-		result := KindEphemeralDashboard
-		return &result, nil
-	case strings.ToLower(string(KindFolder)):
-		result := KindFolder
-		return &result, nil
-	case strings.ToLower(string(KindGlobalDatasource)):
-		result := KindGlobalDatasource
-		return &result, nil
-	case strings.ToLower(string(KindGlobalRole)):
-		result := KindGlobalRole
-		return &result, nil
-	case strings.ToLower(string(KindGlobalRoleBinding)):
-		result := KindGlobalRoleBinding
-		return &result, nil
-	case strings.ToLower(string(KindGlobalSecret)):
-		result := KindGlobalSecret
-		return &result, nil
-	case strings.ToLower(string(KindGlobalVariable)):
-		result := KindGlobalVariable
-		return &result, nil
-	case strings.ToLower(string(KindProject)):
-		result := KindProject
-		return &result, nil
-	case strings.ToLower(string(KindRole)):
-		result := KindRole
-		return &result, nil
-	case strings.ToLower(string(KindRoleBinding)):
-		result := KindRoleBinding
-		return &result, nil
-	case strings.ToLower(string(KindSecret)):
-		result := KindSecret
-		return &result, nil
-	case strings.ToLower(string(KindUser)):
-		result := KindUser
-		return &result, nil
-	case strings.ToLower(string(KindVariable)):
-		result := KindVariable
-		return &result, nil
-	default:
+	result := Kind(kind)
+	if _, ok := PluralKindMap[result]; !ok {
 		return nil, fmt.Errorf("unknown kind %q used", kind)
 	}
+	return &result, nil
 }

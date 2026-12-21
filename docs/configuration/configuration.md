@@ -91,7 +91,7 @@ Generic placeholders are defined as follows:
 * `<int>`: an integer value
 * `<secret>`: a regular string that is a secret, such as a password
 * `<string>`: a regular string
-* `<kind>`: a string that can take the values `Dashboard`, `Datasource`, `EphemeralDashboard`, `Folder`, `GlobalDatasource`, `GlobalRole`, `GlobalRoleBinding`, `GlobalVariable`, `GlobalSecret`, `Project`, `Role`, `RoleBinding`, `Secret`, `User` or `Variable` (not case-sensitive)
+* `<kind>`: a string that can take the values `Dashboard`, `Datasource`, `EphemeralDashboard`, `Folder`, `GlobalDatasource`, `GlobalRole`, `GlobalRoleBinding`, `GlobalVariable`, `GlobalSecret`, `Project`, `Role`, `RoleBinding`, `Secret`, `User` or `Variable`
 
 ```yaml
 # Use it in case you want to prefix the API path.

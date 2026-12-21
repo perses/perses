@@ -49,6 +49,11 @@ func TestKind_validateError(t *testing.T) {
 			kind:        "unknown",
 			resultError: fmt.Errorf("unknown kind \"unknown\" used"),
 		},
+		{
+			title:       "non-canonical kind casing",
+			kind:        "dAsHbOaRd",
+			resultError: fmt.Errorf("unknown kind \"dAsHbOaRd\" used"),
+		},
 	}
 	for i := range testSuites {
 		test := testSuites[i]
@@ -69,7 +74,7 @@ func TestKind_validate(t *testing.T) {
 		},
 		{
 			title: "dashboard",
-			kind:  "dAsHbOaRd",
+			kind:  KindDashboard,
 		},
 	}
 	for i := range testSuites {

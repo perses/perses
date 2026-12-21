@@ -67,6 +67,13 @@ func TestNoRegMigration(t *testing.T) {
 			grafanaDashboardFile: filepath.Join("migrate", "testdata", "non-reg", "cue-marshal", "dashboards", "simple-grafana.json"),
 			persesDashboardFile:  filepath.Join("migrate", "testdata", "non-reg", "cue-marshal", "dashboards", "simple-perses.json"),
 		},
+		{
+			// The same CUE regression (cue-lang/cue#4487) failed differently when the overrides of a panel populate the query settings.
+			title:                "Cue marshalling with query settings",
+			pluginPath:           filepath.Join("migrate", "testdata", "non-reg", "cue-marshal", "plugins"),
+			grafanaDashboardFile: filepath.Join("migrate", "testdata", "non-reg", "cue-marshal", "dashboards", "overrides-grafana.json"),
+			persesDashboardFile:  filepath.Join("migrate", "testdata", "non-reg", "cue-marshal", "dashboards", "overrides-perses.json"),
+		},
 	}
 	for _, test := range testSuite {
 		t.Run(test.title, func(t *testing.T) {
