@@ -62,6 +62,19 @@ func TestUpgradeInstance(t *testing.T) {
 			version: SchemaLanguageVersion,
 		},
 		{
+			// like a module created with `cue mod init` by a CUE more recent than SchemaLanguageVersion, of its minor
+			// version
+			title:   "schema of the language version of the CUE library",
+			source:  schemaSource,
+			version: cue.LanguageVersion(),
+		},
+		{
+			// the experiments stable from SchemaLanguageVersion aren't stable for its pre-releases
+			title:   "schema of a pre-release of the language version of the served schemas",
+			source:  legacySource,
+			version: SchemaLanguageVersion + "-alpha.1",
+		},
+		{
 			title:   "schema declaring an older language version with the @version attribute",
 			source:  "@version(\"v0.17.1\")\n" + legacySource,
 			version: LegacyLanguageVersion,

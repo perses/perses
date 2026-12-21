@@ -95,10 +95,13 @@ func upgradeFile(f *ast.File) (*ast.File, error) {
 	if version == "" {
 		version = LegacyLanguageVersion
 	}
-	if semver.Compare(version, SchemaLanguageVersion) > 0 {
-		return nil, fmt.Errorf("%s: the CUE language version %s is more recent than the version of the served schemas %s", f.Filename, version, SchemaLanguageVersion)
-	}
-	if version == SchemaLanguageVersion {
+	if semver.Compare(version, SchemaLanguageVersion) >= 0 {
+		// CUE changes the language only in its minor versions: a file of a patch version of SchemaLanguageVersion, like
+		// the v0.18.1 written by `cue mod init` with CUE v0.18.1, is written for SchemaLanguageVersion. A pre-release of
+		// SchemaLanguageVersion is older than it and is rewritten below.
+		if semver.MajorMinor(version) != semver.MajorMinor(SchemaLanguageVersion) {
+			return nil, fmt.Errorf("%s: the CUE language version %s is more recent than the version of the served schemas %s", f.Filename, version, SchemaLanguageVersion)
+		}
 		return f, nil
 	}
 	src, err := format.Node(f)
