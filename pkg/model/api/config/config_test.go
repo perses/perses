@@ -160,7 +160,11 @@ func TestJSONMarshalConfig(t *testing.T) {
         "max_idle_conns": 100,
         "max_idle_conns_per_host": 10,
         "default_timeout": "30s",
-        "max_timeout": "30s"
+        "max_timeout": "30s",
+        "sigv4": {
+          "allow_default_credentials": false,
+          "max_body_bytes": 4194304
+        }
       }
     }
   },
@@ -616,6 +620,7 @@ plugin:
 							MaxIdleConnsPerHost: DefaultHTTPProxyMaxIdleConnsPerHost,
 							DefaultTimeout:      DefaultHTTPProxyTimeout,
 							MaxTimeout:          DefaultHTTPProxyTimeout,
+							SigV4:               SigV4ProxyConfig{MaxBodyBytes: DefaultSigV4MaxBodyBytes},
 						},
 					},
 				},
@@ -1000,6 +1005,7 @@ func TestResolveDatasourceHTTPProxy(t *testing.T) {
 				MaxIdleConns:        DefaultHTTPProxyMaxIdleConns,
 				MaxIdleConnsPerHost: DefaultHTTPProxyMaxIdleConnsPerHost,
 				DefaultTimeout:      DefaultHTTPProxyTimeout,
+				SigV4:               SigV4ProxyConfig{MaxBodyBytes: DefaultSigV4MaxBodyBytes},
 				MaxTimeout:          DefaultHTTPProxyTimeout,
 			},
 		},
@@ -1016,6 +1022,7 @@ datasource:
 				MaxIdleConns:        DefaultHTTPProxyMaxIdleConns,
 				MaxIdleConnsPerHost: DefaultHTTPProxyMaxIdleConnsPerHost,
 				DefaultTimeout:      DefaultHTTPProxyTimeout,
+				SigV4:               SigV4ProxyConfig{MaxBodyBytes: DefaultSigV4MaxBodyBytes},
 				MaxTimeout:          DefaultHTTPProxyTimeout,
 			},
 		},
@@ -1032,6 +1039,7 @@ datasource:
 				MaxIdleConns:        20,
 				MaxIdleConnsPerHost: 2,
 				DefaultTimeout:      DefaultHTTPProxyTimeout,
+				SigV4:               SigV4ProxyConfig{MaxBodyBytes: DefaultSigV4MaxBodyBytes},
 				MaxTimeout:          DefaultHTTPProxyTimeout,
 			},
 		},
@@ -1048,6 +1056,7 @@ datasource:
 				MaxIdleConns:        DefaultHTTPProxyMaxIdleConns,
 				MaxIdleConnsPerHost: DefaultHTTPProxyMaxIdleConnsPerHost,
 				DefaultTimeout:      common.Duration(10 * time.Second),
+				SigV4:               SigV4ProxyConfig{MaxBodyBytes: DefaultSigV4MaxBodyBytes},
 				MaxTimeout:          common.Duration(time.Minute),
 			},
 		},
@@ -1063,6 +1072,7 @@ datasource:
 				MaxIdleConns:        DefaultHTTPProxyMaxIdleConns,
 				MaxIdleConnsPerHost: DefaultHTTPProxyMaxIdleConnsPerHost,
 				DefaultTimeout:      common.Duration(time.Minute),
+				SigV4:               SigV4ProxyConfig{MaxBodyBytes: DefaultSigV4MaxBodyBytes},
 				MaxTimeout:          common.Duration(time.Minute),
 			},
 		},
@@ -1078,7 +1088,26 @@ datasource:
 				MaxIdleConns:        DefaultHTTPProxyMaxIdleConns,
 				MaxIdleConnsPerHost: DefaultHTTPProxyMaxIdleConnsPerHost,
 				DefaultTimeout:      DefaultHTTPProxyTimeout,
+				SigV4:               SigV4ProxyConfig{MaxBodyBytes: DefaultSigV4MaxBodyBytes},
 				MaxTimeout:          common.Duration(2 * time.Minute),
+			},
+		},
+		{
+			name: "resolves sigv4",
+			configData: `
+datasource:
+  proxy:
+    http:
+      sigv4:
+        allow_default_credentials: true
+        max_body_bytes: 1048576
+`,
+			expected: HTTPProxyConfig{
+				MaxIdleConns:        DefaultHTTPProxyMaxIdleConns,
+				MaxIdleConnsPerHost: DefaultHTTPProxyMaxIdleConnsPerHost,
+				DefaultTimeout:      DefaultHTTPProxyTimeout,
+				MaxTimeout:          DefaultHTTPProxyTimeout,
+				SigV4:               SigV4ProxyConfig{AllowDefaultCredentials: true, MaxBodyBytes: 1048576},
 			},
 		},
 		{
@@ -1104,6 +1133,7 @@ datasource:
 				MaxIdleConns:        DefaultHTTPProxyMaxIdleConns,
 				MaxIdleConnsPerHost: DefaultHTTPProxyMaxIdleConnsPerHost,
 				DefaultTimeout:      common.Duration(10 * time.Second),
+				SigV4:               SigV4ProxyConfig{MaxBodyBytes: DefaultSigV4MaxBodyBytes},
 				MaxTimeout:          common.Duration(10 * time.Second),
 			},
 		},
