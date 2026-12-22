@@ -33,7 +33,7 @@ import (
 	createdAt: "0001-01-01T00:00:00Z"
 	updatedAt: "0001-01-01T00:00:00Z"
 	version:   0
-	tags?: [...string]
+	tags?:     [...string]
 }
 
 #ProjectMetadataWrapper: {
@@ -41,7 +41,7 @@ import (
 }
 
 #ProjectMetadata: {
-	#Metadata
+	#Metadata...
 
-	#ProjectMetadataWrapper
+	#ProjectMetadataWrapper...
 }

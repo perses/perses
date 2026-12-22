@@ -8,21 +8,21 @@ package role
 
 #enumScope:
 	#DashboardScope |
-	#DatasourceScope |
-	#EphemeralDashboardScope |
-	#FolderScope |
-	#GlobalDatasourceScope |
-	#GlobalRoleScope |
-	#GlobalRoleBindingScope |
-	#GlobalSecretScope |
-	#GlobalVariableScope |
-	#ProjectScope |
-	#RoleScope |
-	#RoleBindingScope |
-	#SecretScope |
-	#UserScope |
-	#VariableScope |
-	#WildcardScope
+		#DatasourceScope |
+		#EphemeralDashboardScope |
+		#FolderScope |
+		#GlobalDatasourceScope |
+		#GlobalRoleScope |
+		#GlobalRoleBindingScope |
+		#GlobalSecretScope |
+		#GlobalVariableScope |
+		#ProjectScope |
+		#RoleScope |
+		#RoleBindingScope |
+		#SecretScope |
+		#UserScope |
+		#VariableScope |
+		#WildcardScope
 
 #DashboardScope:          #Scope & "Dashboard"
 #DatasourceScope:         #Scope & "Datasource"

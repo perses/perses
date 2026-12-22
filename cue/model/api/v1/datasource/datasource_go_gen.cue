@@ -20,6 +20,4 @@ import (
 
 // Postgres is only used for testing purpose.
 // It doesn't reflect the nature of an actual Postgres datasource
-#Postgres: {
-	proxy?: null | sql.#Proxy @go(Proxy,*sql.Proxy)
-}
+#Postgres: proxy?: null | sql.#Proxy @go(Proxy,*sql.Proxy)
