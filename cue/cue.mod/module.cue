@@ -7,11 +7,11 @@ source: {
 }
 deps: {
 	"github.com/perses/shared/cue@v0": {
-		v:       "v0.56.0-beta.3"
+		v:       "v0.56.0-beta.6"
 		default: true
 	}
 	"github.com/perses/spec/cue@v0": {
-		v:       "v0.3.0"
+		v:       "v0.4.0-beta.2"
 		default: true
 	}
 }
