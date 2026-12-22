@@ -29,6 +29,13 @@ type GlobalDatasourceConfig struct {
 	// Also, since the global variable depends on the global datasource, it will also disable the global variable feature.
 	Disable bool `json:"disable" yaml:"disable"`
 	// Discovery is the configuration that helps to generate a list of global datasource based on the discovery chosen.
+	// Each discovery owns the datasources it creates (recorded in their server-managed source.discovery field, keyed by
+	// the discovery's unique name). A discovery updates the datasources it still produces and, after a grace period of
+	// twice its refresh interval, deletes the ones it no longer produces. The grace period absorbs a stale cross-replica
+	// read, as Perses has no leader election and every replica runs every discovery independently against the shared
+	// database. Renaming or removing a discovery entry is handled automatically: a live discovery adopts a matching
+	// datasource owned by a now-defunct name (an update, with no availability gap), and datasources left behind by a
+	// removed entry are deleted once they are past the grace period.
 	// Be careful: the data coming from the discovery will override any global datasource with the same name, unless another discovery owns it.
 	// Note that this is an experimental feature. Behavior and config may change in the future.
 	Discovery []GlobalDatasourceDiscovery `json:"discovery,omitempty" yaml:"discovery,omitempty"`
