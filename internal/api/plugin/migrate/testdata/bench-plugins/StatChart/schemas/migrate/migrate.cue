@@ -77,7 +77,7 @@ spec: {
 		thresholds: {
 			// defaultColor: TODO how to fill this one?
 			steps: [for _, step in #steps if step.value != _|_ {
-				value: [// switch
+				value: [ // switch
 					if step.value == null {0},
 					{step.value},
 				][0]
@@ -134,7 +134,7 @@ spec: {
 						}
 					}
 
-					[//switch
+					[ //switch
 						if mapping.type == "range" {
 							kind: "Range"
 							spec: {
@@ -159,7 +159,7 @@ spec: {
 
 							kind: "Misc"
 							spec: {
-								value: [//switch
+								value: [ //switch
 									if #match == "nan" {"NaN"},
 									if #match == "null+nan" {"null"},
 									#match,

@@ -38,8 +38,8 @@ package common
 #itemAction: #eventAction | #webhookAction
 
 #actions: {
-	enabled: bool | *true
-	actionsList: [...#itemAction]
+	enabled:          bool | *true
+	actionsList:      [...#itemAction]
 	displayInHeader?: bool
 	displayWithItem?: bool
 }

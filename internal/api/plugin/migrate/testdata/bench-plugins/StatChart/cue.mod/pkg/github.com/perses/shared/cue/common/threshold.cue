@@ -22,5 +22,5 @@ package common
 #thresholds: {
 	mode?:         "percent" | "absolute"
 	defaultColor?: string
-	steps?: [...#stepOption]
+	steps?:        [...#stepOption]
 }
