@@ -150,7 +150,7 @@ func newServiceManager(dao PersistenceManager, conf config.Config) (ServiceManag
 	roleService := roleImpl.NewService(dao.GetRole(), authzService, schemaService)
 	roleBindingService := roleBindingImpl.NewService(dao.GetRoleBinding(), dao.GetRole(), dao.GetUser(), authzService, schemaService)
 	secretService := secretImpl.NewService(dao.GetSecret(), cryptoService, secretFileValidator, proxyGuard)
-	userService := userImpl.NewService(dao.GetUser(), authzService)
+	userService := userImpl.NewService(dao.GetUser(), dao.GetRoleBinding(), dao.GetGlobalRoleBinding(), authzService)
 	viewService := viewImpl.NewMetricsViewService()
 
 	svc := &service{

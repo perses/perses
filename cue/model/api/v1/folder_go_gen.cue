@@ -4,9 +4,7 @@
 
 package v1
 
-#FolderDisplay: {
-	name?: string @go(Name)
-}
+#FolderDisplay: name?: string @go(Name)
 
 // FolderItem is a single node in the folder tree. Kind is either "Dashboard" or "Folder".
 // When Kind is "Folder", Items holds the nested children.
@@ -14,7 +12,7 @@ package v1
 
 #FolderSpec: {
 	display?: null | #FolderDisplay @go(Display,*FolderDisplay)
-	items?: [...#FolderItem] @go(Items,[]FolderItem)
+	items?:   [...#FolderItem]      @go(Items,[]FolderItem)
 }
 
 #Folder: _

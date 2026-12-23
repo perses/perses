@@ -26,10 +26,11 @@ import (
 )
 
 // expected user inputs
-#panels: [...dashboard.#Panel]
+#panels:          [...dashboard.#Panel]
 #title:           string
 #isCollapsed?:    bool
 #repeatVariable?: string
+#visibility?:     dashboard.#Visibility
 #groupIndex:      number
 #cols:            >0 & <=#gridCols
 #height:          number | *8
@@ -37,12 +38,16 @@ import (
 // intermediary compute
 #gridCols: 24
 #width:    math.Trunc(#gridCols / #cols)
-#panelsX: [for i, _ in #panels {
-	#width * math.Round(math.Mod(i, #cols))
-}]
-#panelsY: [for i, _ in #panels {
-	#height * math.Trunc(i/#cols)
-}]
+#panelsX: [
+	for i, _ in #panels {
+		#width * math.Round(math.Mod(i, #cols))
+	},
+]
+#panelsY: [
+	for i, _ in #panels {
+		#height * math.Trunc(i/#cols)
+	},
+]
 
 // output: the final layout & panels as map.
 layout: dashboard.#Layout & {
@@ -57,16 +62,21 @@ layout: dashboard.#Layout & {
 					open: !#isCollapsed
 				}
 			}
-		}
-		items: [for i, panel in #panels {
-			x:      #panelsX[i]
-			y:      #panelsY[i]
-			width:  #width
-			height: #height
-			content: {
-				"$ref": "#/spec/panels/\(#groupIndex)_\(i)"
+			if #visibility != _|_ {
+				visibility: #visibility
 			}
-		}]
+		}
+		items: [
+			for i, panel in #panels {
+				x:      #panelsX[i]
+				y:      #panelsY[i]
+				width:  #width
+				height: #height
+				content: {
+					"$ref": "#/spec/panels/\(#groupIndex)_\(i)"
+				}
+			},
+		]
 		if #repeatVariable != _|_ {
 			repeatVariable: #repeatVariable
 		}

@@ -20,6 +20,7 @@ package secret
 }
 
 #TLSConfig: {
+
 	// Text of the CA cert to use for the targets.
 	ca?: string @go(CA)
 

@@ -5,13 +5,13 @@
 package secret
 
 #PublicOAuth: {
-	clientID:         #Hidden @go(ClientID)
-	clientSecret:     #Hidden @go(ClientSecret)
-	clientSecretFile: string  @go(ClientSecretFile)
-	tokenURL:         string  @go(TokenURL)
-	scopes: [...string] @go(Scopes,[]string)
-	endpointParams: {[string]: [...string]} @go(EndpointParams,map[string][]string)
-	authStyle: int @go(AuthStyle)
+	clientID:         #Hidden                 @go(ClientID)
+	clientSecret:     #Hidden                 @go(ClientSecret)
+	clientSecretFile: string                  @go(ClientSecretFile)
+	tokenURL:         string                  @go(TokenURL)
+	scopes:           [...string]             @go(Scopes,[]string)
+	endpointParams:   {[string]: [...string]} @go(EndpointParams,map[string][]string)
+	authStyle:        int                     @go(AuthStyle)
 }
 
 #OAuth: _

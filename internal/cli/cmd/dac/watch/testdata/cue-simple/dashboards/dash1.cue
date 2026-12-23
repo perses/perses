@@ -22,3 +22,6 @@ dashboardBuilder & {
 	#name:   "test-dashboard"
 	#panels: panels
 }
+
+// The prefix form of the aliases is valid in the language version of this module, but not from v0.18.0.
+_thresholds: [Name=string]: {name: Name}

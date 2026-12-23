@@ -20,8 +20,10 @@ import (
 	"cuelang.org/go/cue"
 	"cuelang.org/go/cue/ast"
 	"cuelang.org/go/cue/cuecontext"
+	"cuelang.org/go/cue/parser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/mod/semver"
 )
 
 func TestASTNodeToASTExprASTExpr(t *testing.T) {
@@ -67,6 +69,29 @@ func TestCueValueToHTTPDataValidValue(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEmpty(t, data)
 	assert.Contains(t, string(data), "kind")
+}
+
+// TestSchemaLanguageVersionIsTheLibraryMinorVersion makes the upgrade of the CUE library to a new minor version choose
+// the version of the served schemas: a plugin can declare any language version of the library, and the server can't
+// serve a plugin schema whose minor version is more recent than the one of SchemaLanguageVersion. A patch release of
+// the library doesn't change the language, nor SchemaLanguageVersion.
+func TestSchemaLanguageVersionIsTheLibraryMinorVersion(t *testing.T) {
+	assert.Equal(t, semver.MajorMinor(cue.LanguageVersion())+".0", SchemaLanguageVersion, "update SchemaLanguageVersion, the documentation of the served schemas and the upgrade guide with the minor version of the CUE library")
+}
+
+func TestMarshalDeclaresSchemaLanguageVersion(t *testing.T) {
+	// `b` is declared next to #A, opened with `...`, and the alias of #C is in the postfix form: the syntax of the
+	// language v0.18.0, which Marshal must keep.
+	f, err := parser.ParseFile("schema.cue", "#A: {a: string}\n#B: {#A..., b: string}\n#C: [string]~(Name,_): {name: Name}\n", parser.Version(SchemaLanguageVersion))
+	require.NoError(t, err)
+	ctx := cuecontext.New()
+	v := ctx.BuildFile(f)
+	require.NoError(t, v.Err())
+
+	data, err := Marshal(v)
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(string(data), `@version("v0.18.0")`+"\n"), "unexpected schema:\n%s", data)
+	assertSchemaOfTestSource(t, ctx.CompileBytes(data))
 }
 
 func TestCueValueToHTTPDataRemoveExplicitErrorComment(t *testing.T) {
