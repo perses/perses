@@ -434,6 +434,14 @@ func TestSQLProxy_buildPostgresConfig(t *testing.T) {
 		assert.Empty(t, cfg.Fallbacks)
 	})
 
+	t.Run("options sent to the server as written", func(t *testing.T) {
+		// The spaces separate the options, and a "+" is part of a value (e.g. a time zone).
+		options := "-c statement_timeout=5s -c TimeZone=Etc/GMT+1"
+		cfg, err := newProxy(&datasourceSQL.PostgresConfig{Options: options}).buildPostgresConfig(nil)
+		require.NoError(t, err)
+		assert.Equal(t, options, cfg.RuntimeParams["options"])
+	})
+
 	t.Run("TLS config with sslMode not set", func(t *testing.T) {
 		_, err := newProxy(nil).buildPostgresConfig(customTLSConfig)
 		assert.ErrorContains(t, err, "the sslMode is not set or set to disable")

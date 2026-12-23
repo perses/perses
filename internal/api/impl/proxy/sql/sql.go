@@ -391,7 +391,9 @@ func (s *Proxy) buildPostgresConfig(tlsConfig *tls.Config) (*pgx.ConnConfig, err
 		query.Set("sslmode", string(postgresConfig.SSLMode))
 	}
 
-	u.RawQuery = query.Encode()
+	// Encode writes a space as "+", which pgx reads as a "+" like libpq does, so a space has to be written "%20".
+	// Every "+" left stands for a space, as Encode writes a "+" of a value as "%2B".
+	u.RawQuery = strings.ReplaceAll(query.Encode(), "+", "%20")
 
 	// pgx.ParseConfig and not pgxpool.ParseConfig: the connection is opened with stdlib.OpenDB,
 	// so the pool settings of pgxpool (e.g. pool_max_conns) would not be used.
