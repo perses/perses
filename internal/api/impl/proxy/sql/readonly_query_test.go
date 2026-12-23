@@ -16,6 +16,7 @@ package sqlproxy
 import (
 	"testing"
 
+	datasourceSQL "github.com/perses/spec/go/datasource/proxy/sql"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -407,7 +408,7 @@ func TestSanitizeAndValidateQuery(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cleanQuery, isValid := sanitizeAndValidateQuery(tt.query)
+			cleanQuery, isValid := sanitizeAndValidateQuery(tt.query, datasourceSQL.DriverMySQL)
 			assert.Equal(t, tt.expectedValid, isValid, "query: %q", tt.query)
 			if tt.expectClean {
 				assert.NotEmpty(t, cleanQuery, "expected non-empty clean query for: %q", tt.query)
@@ -461,7 +462,7 @@ func TestSanitizeAndValidateQuery_CleanQueryOutput(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cleanQuery, isValid := sanitizeAndValidateQuery(tt.query)
+			cleanQuery, isValid := sanitizeAndValidateQuery(tt.query, datasourceSQL.DriverMySQL)
 			assert.Equal(t, tt.expectedValid, isValid)
 			// The clean query should be trimmed and have comments removed
 			assert.Equal(t, tt.expectedCleanQuery, cleanQuery)
@@ -514,8 +515,52 @@ func TestRemoveSQLComments(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := removeSQLComments(tt.input)
+			result := removeSQLComments(tt.input, datasourceSQL.DriverPostgreSQL)
 			assert.Equal(t, tt.expected, result, "input: %q", tt.input)
 		})
+	}
+}
+
+// What looks like a comment inside quotes is a part of the string or of the identifier.
+func TestSanitizeAndValidateQuery_Quotes(t *testing.T) {
+	postgres := []datasourceSQL.Driver{datasourceSQL.DriverPostgreSQL}
+	mysql := []datasourceSQL.Driver{datasourceSQL.DriverMySQL, datasourceSQL.DriverMariaDB}
+	all := append(append([]datasourceSQL.Driver{}, postgres...), mysql...)
+	tests := []struct {
+		name    string
+		drivers []datasourceSQL.Driver
+		query   string
+		// The query expected to be executed. Empty when it is the query itself.
+		expected string
+	}{
+		{name: "string containing --", drivers: all, query: "SELECT * FROM t WHERE host = 'web--1'"},
+		{name: "string containing /*", drivers: all, query: "SELECT * FROM t WHERE path = '/api/*' AND a = 1"},
+		{name: "string with a doubled quote", drivers: all, query: "SELECT 'it''s -- here', 2"},
+		{name: "double-quoted text", drivers: all, query: `SELECT "a--b", "c/*d" FROM t`},
+		{name: "comment after a string", drivers: all, query: "SELECT '--' -- it's a comment", expected: "SELECT '--'"},
+		{name: "backslash escaped quote", drivers: mysql, query: `SELECT 'it\'s -- here', 2`},
+		{name: "string ending with a backslash", drivers: postgres, query: `SELECT 'C:\' -- dir`, expected: `SELECT 'C:\'`},
+		{name: "escape string", drivers: postgres, query: `SELECT E'it\'s -- here', 2`},
+		{name: "escape string with a doubled quote", drivers: postgres, query: `SELECT E'a''\' -- b', 2`},
+		{name: "identifier ending with e", drivers: postgres, query: `SELECT type'C:\' -- dir`, expected: `SELECT type'C:\'`},
+		{name: "backtick identifier", drivers: mysql, query: "SELECT `a--b` FROM t"},
+		{name: "dollar-quoted string", drivers: postgres, query: "SELECT $$a -- b /* c$$, 2"},
+		{name: "tagged dollar-quoted string", drivers: postgres, query: "SELECT $x$a $$ -- b$x$, 2"},
+		{name: "parameters are not dollar quotes", drivers: postgres, query: "SELECT $1, $2 -- c", expected: "SELECT $1, $2"},
+		{name: "quote in a # comment", drivers: mysql, query: "SELECT 1 # it's\n-- c\nFROM t", expected: "SELECT 1 # it's\n\nFROM t"},
+	}
+
+	for _, tt := range tests {
+		for _, driver := range tt.drivers {
+			t.Run(tt.name+" "+string(driver), func(t *testing.T) {
+				expected := tt.expected
+				if expected == "" {
+					expected = tt.query
+				}
+				cleanQuery, isValid := sanitizeAndValidateQuery(tt.query, driver)
+				assert.True(t, isValid)
+				assert.Equal(t, expected, cleanQuery)
+			})
+		}
 	}
 }

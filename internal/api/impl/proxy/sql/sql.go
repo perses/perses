@@ -25,11 +25,13 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
@@ -133,7 +135,7 @@ func (s *Proxy) Serve(c *echo.Context) error {
 
 	// Sanitize and validate that the query is read-only (SELECT only) to prevent data modification
 	// The cleaned query (without comments) is used for both validation and execution
-	cleanQuery, isValid := sanitizeAndValidateQuery(q.Query)
+	cleanQuery, isValid := sanitizeAndValidateQuery(q.Query, s.Config.Driver)
 	if !isValid {
 		s.logWithDefaultEntry().WithField("query", q.Query).Error("rejected query not starting with a read statement keyword")
 		return apiinterface.HandleBadRequestError(fmt.Sprintf("only read-only queries are allowed through the SQL proxy. The query must start with one of: %s, and must not contain OUTFILE or DUMPFILE", strings.Join(readOnlyStatementKeywords, ", ")))
@@ -545,12 +547,15 @@ func writeJSONResponse(c *echo.Context, rows *sql.Rows, datasourceName, projectN
 var fileWriteKeywords = []string{"OUTFILE", "DUMPFILE"}
 
 // readOnlyStatementKeywords are the keywords a query sent to the SQL proxy is allowed to start with.
+// dollarQuote matches the delimiter of a dollar-quoted string of PostgreSQL. The tag can't start with a digit: $1 is a parameter.
+var dollarQuote = regexp.MustCompile(`^\$([A-Za-z_]\w*)?\$`)
+
 var readOnlyStatementKeywords = []string{"SELECT", "WITH", "SHOW", "DESCRIBE", "DESC", "EXPLAIN", "VALUES", "TABLE"}
 
 // sanitizeAndValidateQuery removes comments from a SQL query and validates it is read-only.
 // Returns the cleaned query (without comments) and true if the query is safe to execute.
 // Returns an empty string and false if the query contains write operations or is invalid.
-func sanitizeAndValidateQuery(query string) (string, bool) {
+func sanitizeAndValidateQuery(query string, driver datasourceSQL.Driver) (string, bool) {
 	if query == "" {
 		return "", false
 	}
@@ -562,7 +567,7 @@ func sanitizeAndValidateQuery(query string) (string, bool) {
 	}
 
 	// Remove all comments to get a clean query for both validation and execution
-	cleanQuery := removeSQLComments(normalizedQuery)
+	cleanQuery := removeSQLComments(normalizedQuery, driver)
 	cleanQuery = strings.TrimSpace(cleanQuery)
 
 	// If nothing is left after removing comments, reject the query
@@ -607,13 +612,71 @@ func firstKeyword(query string) string {
 	return query[:end]
 }
 
+// endOfVerbatim returns where the part of the query starting at i, in which there are no comments to remove, ends:
+// a quoted string or identifier, or a "#" comment of MySQL, in which a quote doesn't start a string.
+// It returns i when no such part starts there, and the length of the query when the part is not closed.
+func endOfVerbatim(query string, i int, driver datasourceSQL.Driver) int {
+	isMySQL := driver == datasourceSQL.DriverMySQL || driver == datasourceSQL.DriverMariaDB
+	switch c := query[i]; {
+	case c == '\'' || c == '"':
+		// PostgreSQL only reads a backslash as an escape in the strings written E'...'.
+		isEscapeString := c == '\'' && i > 0 && (query[i-1] == 'e' || query[i-1] == 'E') && (i == 1 || !isIdentifierByte(query[i-2]))
+		return endOfQuoted(query, i, isMySQL || isEscapeString)
+	case c == '`' && isMySQL:
+		return endOfQuoted(query, i, false)
+	case c == '#' && isMySQL:
+		if end := strings.IndexByte(query[i:], '\n'); end >= 0 {
+			return i + end
+		}
+		return len(query)
+	case c == '$' && driver == datasourceSQL.DriverPostgreSQL && (i == 0 || !isIdentifierByte(query[i-1])):
+		// A dollar-quoted string: $$...$$ or $tag$...$tag$
+		delimiter := dollarQuote.FindString(query[i:])
+		if delimiter == "" {
+			return i
+		}
+		if end := strings.Index(query[i+len(delimiter):], delimiter); end >= 0 {
+			return i + end + 2*len(delimiter)
+		}
+		return len(query)
+	}
+	return i
+}
+
+// endOfQuoted returns the position following the quote closing the one at start. A doubled quote doesn't close it.
+func endOfQuoted(query string, start int, backslashEscapes bool) int {
+	quote := query[start]
+	for i := start + 1; i < len(query); i++ {
+		switch {
+		case backslashEscapes && query[i] == '\\':
+			i++
+		case query[i] != quote:
+		case i+1 < len(query) && query[i+1] == quote:
+			i++
+		default:
+			return i + 1
+		}
+	}
+	return len(query)
+}
+
+func isIdentifierByte(c byte) bool {
+	return c == '_' || c == '$' || c >= utf8.RuneSelf || unicode.IsLetter(rune(c)) || unicode.IsDigit(rune(c))
+}
+
 // removeSQLComments removes the -- single-line comments and the /* */ multi-line comments from a SQL query.
+// The quoted strings and identifiers are kept as they are, as they can contain "--" or "/*". How they are quoted depends on the driver.
 // The "#" single-line comments of MySQL are not removed: "#" is an operator in PostgreSQL (e.g. "#>>" on jsonb).
-func removeSQLComments(query string) string {
+func removeSQLComments(query string, driver datasourceSQL.Driver) string {
 	var result strings.Builder
 	i := 0
 
 	for i < len(query) {
+		if end := endOfVerbatim(query, i, driver); end > i {
+			result.WriteString(query[i:end])
+			i = end
+			continue
+		}
 		// Check for a -- single-line comment or a /* */ multi-line comment
 		if i+1 < len(query) && (query[i:i+2] == "--" || query[i:i+2] == "/*") {
 			if query[i:i+2] == "--" {
