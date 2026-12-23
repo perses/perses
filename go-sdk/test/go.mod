@@ -6,9 +6,9 @@ replace github.com/perses/perses => ../../ // Use current version
 
 require (
 	github.com/perses/perses v0.55.0-rc.1
-	github.com/perses/plugins/staticlistvariable v0.10.1
-	github.com/perses/plugins/table v0.14.1
-	github.com/perses/plugins/timeserieschart v0.14.1
+	github.com/perses/plugins/staticlistvariable v0.10.2
+	github.com/perses/plugins/table v0.14.2
+	github.com/perses/plugins/timeserieschart v0.14.2
 	github.com/perses/spec v0.4.0-beta.2
 	github.com/stretchr/testify v1.12.1
 )
@@ -33,10 +33,10 @@ require (
 	github.com/zitadel/schema v1.3.2 // indirect
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
-	golang.org/x/net v0.64.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )

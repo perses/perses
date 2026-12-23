@@ -23,6 +23,7 @@ import (
 	"cuelang.org/go/cue/parser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/mod/semver"
 )
 
 func TestASTNodeToASTExprASTExpr(t *testing.T) {
@@ -70,11 +71,12 @@ func TestCueValueToHTTPDataValidValue(t *testing.T) {
 	assert.Contains(t, string(data), "kind")
 }
 
-// TestSchemaLanguageVersionIsTheLibraryVersion makes the upgrade of the CUE library choose the version of the served
-// schemas: a plugin can declare any language version of the library, and the server can't serve a plugin schema whose
-// version is more recent than SchemaLanguageVersion.
-func TestSchemaLanguageVersionIsTheLibraryVersion(t *testing.T) {
-	assert.Equal(t, cue.LanguageVersion(), SchemaLanguageVersion, "update SchemaLanguageVersion, and the documentation of the served schemas, with the CUE library")
+// TestSchemaLanguageVersionIsTheLibraryMinorVersion makes the upgrade of the CUE library to a new minor version choose
+// the version of the served schemas: a plugin can declare any language version of the library, and the server can't
+// serve a plugin schema whose minor version is more recent than the one of SchemaLanguageVersion. A patch release of
+// the library doesn't change the language, nor SchemaLanguageVersion.
+func TestSchemaLanguageVersionIsTheLibraryMinorVersion(t *testing.T) {
+	assert.Equal(t, semver.MajorMinor(cue.LanguageVersion())+".0", SchemaLanguageVersion, "update SchemaLanguageVersion, the documentation of the served schemas and the upgrade guide with the minor version of the CUE library")
 }
 
 func TestMarshalDeclaresSchemaLanguageVersion(t *testing.T) {

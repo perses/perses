@@ -9,7 +9,7 @@ package v1
 
 #enumDiscoveryType:
 	#DiscoveryTypeKubernetes |
-	#DiscoveryTypeHTTP
+		#DiscoveryTypeHTTP
 
 // DiscoveryTypeKubernetes identifies a datasource discovered via Kubernetes service discovery.
 #DiscoveryTypeKubernetes: #DiscoveryType & "kubernetes"
@@ -27,6 +27,4 @@ package v1
 // A nil Source means the datasource was not created by a discovery process:
 // it may have been created through the API (UI, percli, DaC), provisioned,
 // or discovered before the version that introduced this field.
-#Source: {
-	discovery?: null | #DiscoverySource @go(Discovery,*DiscoverySource)
-}
+#Source: discovery?: null | #DiscoverySource @go(Discovery,*DiscoverySource)

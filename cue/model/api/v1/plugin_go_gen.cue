@@ -9,8 +9,8 @@ import "github.com/perses/spec/cue/module"
 #PluginModuleKind: "PluginModule"
 
 #ModuleSpec: {
-	schemasPath: string @go(SchemasPath)
-	plugins: [...module.#Plugin] @go(Plugins,[]module.Plugin)
+	schemasPath: string              @go(SchemasPath)
+	plugins:     [...module.#Plugin] @go(Plugins,[]module.Plugin)
 }
 
 #PluginModule: {

@@ -7,11 +7,11 @@ package v1
 #PartialEntity: {
 	kind:     #Kind     @go(Kind)
 	metadata: #Metadata @go(Metadata)
-	spec?: {} @go(Spec,struct{})
+	spec?:    {}        @go(Spec,struct{})
 }
 
 #PartialProjectEntity: {
 	kind:     #Kind            @go(Kind)
 	metadata: #ProjectMetadata @go(Metadata)
-	spec?: {} @go(Spec,struct{})
+	spec?:    {}               @go(Spec,struct{})
 }

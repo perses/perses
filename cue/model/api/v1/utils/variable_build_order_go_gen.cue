@@ -4,6 +4,4 @@
 
 package utils
 
-#VariableGroup: {
-	Variables: [...string] @go(,[]string)
-}
+#VariableGroup: Variables: [...string] @go(,[]string)

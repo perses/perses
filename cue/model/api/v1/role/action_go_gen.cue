@@ -8,10 +8,10 @@ package role
 
 #enumAction:
 	#ReadAction |
-	#CreateAction |
-	#UpdateAction |
-	#DeleteAction |
-	#WildcardAction
+		#CreateAction |
+		#UpdateAction |
+		#DeleteAction |
+		#WildcardAction
 
 #ReadAction:     #Action & "read"
 #CreateAction:   #Action & "create"
