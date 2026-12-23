@@ -25,7 +25,6 @@ import (
 	"math"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -547,9 +546,6 @@ func writeJSONResponse(c *echo.Context, rows *sql.Rows, datasourceName, projectN
 var fileWriteKeywords = []string{"OUTFILE", "DUMPFILE"}
 
 // readOnlyStatementKeywords are the keywords a query sent to the SQL proxy is allowed to start with.
-// dollarQuote matches the delimiter of a dollar-quoted string of PostgreSQL. The tag can't start with a digit: $1 is a parameter.
-var dollarQuote = regexp.MustCompile(`^\$([A-Za-z_]\w*)?\$`)
-
 var readOnlyStatementKeywords = []string{"SELECT", "WITH", "SHOW", "DESCRIBE", "DESC", "EXPLAIN", "VALUES", "TABLE"}
 
 // sanitizeAndValidateQuery removes comments from a SQL query and validates it is read-only.
@@ -615,6 +611,10 @@ func firstKeyword(query string) string {
 // endOfVerbatim returns where the part of the query starting at i, in which there are no comments to remove, ends:
 // a quoted string or identifier, or a "#" comment of MySQL, in which a quote doesn't start a string.
 // It returns i when no such part starts there, and the length of the query when the part is not closed.
+//
+// It only decides what to remove. It must never be used to skip strings in the check of OUTFILE / DUMPFILE: how the
+// database reads them depends on its settings. With sql_mode=NO_BACKSLASH_ESCAPES, which the params of a datasource
+// can set, MariaDB executes the clause of SELECT 'a\' INTO OUTFILE '/tmp/x' -- ' while it looks like a string here.
 func endOfVerbatim(query string, i int, driver datasourceSQL.Driver) int {
 	isMySQL := driver == datasourceSQL.DriverMySQL || driver == datasourceSQL.DriverMariaDB
 	switch c := query[i]; {
@@ -631,7 +631,7 @@ func endOfVerbatim(query string, i int, driver datasourceSQL.Driver) int {
 		return len(query)
 	case c == '$' && driver == datasourceSQL.DriverPostgreSQL && (i == 0 || !isIdentifierByte(query[i-1])):
 		// A dollar-quoted string: $$...$$ or $tag$...$tag$
-		delimiter := dollarQuote.FindString(query[i:])
+		delimiter := dollarQuoteDelimiter(query[i:])
 		if delimiter == "" {
 			return i
 		}
@@ -660,6 +660,22 @@ func endOfQuoted(query string, start int, backslashEscapes bool) int {
 	return len(query)
 }
 
+// dollarQuoteDelimiter returns the delimiter of a dollar-quoted string of PostgreSQL ($$ or $tag$) at the start of s,
+// or an empty string. The tag is made of the characters of an identifier and can't start with a digit: $1 is a parameter.
+func dollarQuoteDelimiter(s string) string {
+	for i, r := range s[1:] {
+		switch {
+		case r == '$':
+			return s[:i+2]
+		case r == '_' || r >= utf8.RuneSelf || unicode.IsLetter(r):
+		case i > 0 && unicode.IsDigit(r):
+		default:
+			return ""
+		}
+	}
+	return ""
+}
+
 func isIdentifierByte(c byte) bool {
 	return c == '_' || c == '$' || c >= utf8.RuneSelf || unicode.IsLetter(rune(c)) || unicode.IsDigit(rune(c))
 }
@@ -667,6 +683,8 @@ func isIdentifierByte(c byte) bool {
 // removeSQLComments removes the -- single-line comments and the /* */ multi-line comments from a SQL query.
 // The quoted strings and identifiers are kept as they are, as they can contain "--" or "/*". How they are quoted depends on the driver.
 // The "#" single-line comments of MySQL are not removed: "#" is an operator in PostgreSQL (e.g. "#>>" on jsonb).
+// The default settings of the databases are assumed: MySQL and MariaDB read a backslash as an escape in strings, and
+// PostgreSQL has standard_conforming_strings=on.
 func removeSQLComments(query string, driver datasourceSQL.Driver) string {
 	var result strings.Builder
 	i := 0
