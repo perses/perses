@@ -92,12 +92,16 @@ Changes that can affect the performance of the datasource proxy (`internal/api/i
 `internal/api/netguard/`, or the proxy settings in `pkg/model/api/config/datasource.go`) need the same benchmark
 comparison, with the same rules. Follow the "Datasource proxy changes" section of `CONTRIBUTING.md`.
 
+Changes that can affect the performance of the Grafana migration (`internal/api/plugin/migrate/`, the loading of the
+migration schemas in `internal/api/plugin/`, or an upgrade of `cuelang.org/go`) need the same benchmark comparison,
+with the same rules. Follow the "Grafana migration changes" section of `CONTRIBUTING.md`.
+
 ## Completion checklist
 
 - The change is in the correct repository and architectural layer.
 - Public contracts and generated counterparts remain aligned.
 - New behavior and important failures are covered by focused tests.
 - Relevant lint, format, type, test, schema, and documentation checks pass.
-- Native authorization, search index and datasource proxy changes include the base versus branch `benchstat`
-  comparison in the pull request.
+- Native authorization, search index, datasource proxy and Grafana migration changes include the base versus branch
+  `benchstat` comparison in the pull request.
 - The final diff contains no generated artifacts, credentials, warning-ceiling increases, or unrelated edits.
