@@ -16,8 +16,11 @@ package sqlproxy
 import (
 	"testing"
 
+	datasourceSQL "github.com/perses/spec/go/datasource/proxy/sql"
 	"github.com/stretchr/testify/assert"
 )
+
+var allDrivers = []datasourceSQL.Driver{datasourceSQL.DriverPostgreSQL, datasourceSQL.DriverMySQL, datasourceSQL.DriverMariaDB}
 
 func TestSanitizeAndValidateQuery(t *testing.T) {
 	tests := []struct {
@@ -386,6 +389,14 @@ func TestSanitizeAndValidateQuery(t *testing.T) {
 			expectClean:   false,
 		},
 		{
+			// With sql_mode=NO_BACKSLASH_ESCAPES, the string ends after the backslash and the clause is executed.
+			// The check must therefore not skip what looks like a string.
+			name:          "INTO OUTFILE after a string ending with a backslash",
+			query:         `SELECT 'a\' INTO OUTFILE '/tmp/pwned' -- '`,
+			expectedValid: false,
+			expectClean:   false,
+		},
+		{
 			name:          "identifier containing outfile is rejected too (accepted trade-off)",
 			query:         "SELECT outfile_path FROM exports",
 			expectedValid: false,
@@ -406,15 +417,17 @@ func TestSanitizeAndValidateQuery(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			cleanQuery, isValid := sanitizeAndValidateQuery(tt.query)
-			assert.Equal(t, tt.expectedValid, isValid, "query: %q", tt.query)
-			if tt.expectClean {
-				assert.NotEmpty(t, cleanQuery, "expected non-empty clean query for: %q", tt.query)
-			} else {
-				assert.Empty(t, cleanQuery, "expected empty clean query for: %q", tt.query)
-			}
-		})
+		for _, driver := range allDrivers {
+			t.Run(tt.name+" "+string(driver), func(t *testing.T) {
+				cleanQuery, isValid := sanitizeAndValidateQuery(tt.query, driver)
+				assert.Equal(t, tt.expectedValid, isValid, "query: %q", tt.query)
+				if tt.expectClean {
+					assert.NotEmpty(t, cleanQuery, "expected non-empty clean query for: %q", tt.query)
+				} else {
+					assert.Empty(t, cleanQuery, "expected empty clean query for: %q", tt.query)
+				}
+			})
+		}
 	}
 }
 
@@ -460,12 +473,14 @@ func TestSanitizeAndValidateQuery_CleanQueryOutput(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			cleanQuery, isValid := sanitizeAndValidateQuery(tt.query)
-			assert.Equal(t, tt.expectedValid, isValid)
-			// The clean query should be trimmed and have comments removed
-			assert.Equal(t, tt.expectedCleanQuery, cleanQuery)
-		})
+		for _, driver := range allDrivers {
+			t.Run(tt.name+" "+string(driver), func(t *testing.T) {
+				cleanQuery, isValid := sanitizeAndValidateQuery(tt.query, driver)
+				assert.Equal(t, tt.expectedValid, isValid)
+				// The clean query should be trimmed and have comments removed
+				assert.Equal(t, tt.expectedCleanQuery, cleanQuery)
+			})
+		}
 	}
 }
 
@@ -514,8 +529,58 @@ func TestRemoveSQLComments(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := removeSQLComments(tt.input)
+			result := removeSQLComments(tt.input, datasourceSQL.DriverPostgreSQL)
 			assert.Equal(t, tt.expected, result, "input: %q", tt.input)
 		})
+	}
+}
+
+// What looks like a comment inside quotes is a part of the string or of the identifier.
+func TestSanitizeAndValidateQuery_Quotes(t *testing.T) {
+	postgres := []datasourceSQL.Driver{datasourceSQL.DriverPostgreSQL}
+	mysql := []datasourceSQL.Driver{datasourceSQL.DriverMySQL, datasourceSQL.DriverMariaDB}
+	tests := []struct {
+		name    string
+		drivers []datasourceSQL.Driver
+		query   string
+		// The query expected to be executed. Empty when it is the query itself.
+		expected string
+	}{
+		{name: "string containing --", drivers: allDrivers, query: "SELECT * FROM t WHERE host = 'web--1'"},
+		{name: "string containing /*", drivers: allDrivers, query: "SELECT * FROM t WHERE path = '/api/*' AND a = 1"},
+		{name: "string with a doubled quote", drivers: allDrivers, query: "SELECT 'it''s -- here', 2"},
+		{name: "double-quoted text", drivers: allDrivers, query: `SELECT "a--b", "c/*d" FROM t`},
+		{name: "comment after a string", drivers: allDrivers, query: "SELECT '--' -- it's a comment", expected: "SELECT '--'"},
+		{name: "backslash escaped quote", drivers: mysql, query: `SELECT 'it\'s -- here', 2`},
+		{name: "string ending with a backslash", drivers: postgres, query: `SELECT 'C:\' -- dir`, expected: `SELECT 'C:\'`},
+		{name: "escape string", drivers: postgres, query: `SELECT E'it\'s -- here', 2`},
+		{name: "escape string with a doubled quote", drivers: postgres, query: `SELECT E'a''\' -- b', 2`},
+		{name: "identifier ending with e", drivers: postgres, query: `SELECT type'C:\' -- dir`, expected: `SELECT type'C:\'`},
+		{name: "backtick identifier", drivers: mysql, query: "SELECT `a--b` FROM t"},
+		{name: "dollar-quoted string", drivers: postgres, query: "SELECT $$a -- b /* c$$, 2"},
+		{name: "tagged dollar-quoted string", drivers: postgres, query: "SELECT $x$a $$ -- b$x$, 2"},
+		{name: "parameters are not dollar quotes", drivers: postgres, query: "SELECT $1, $2 -- c", expected: "SELECT $1, $2"},
+		{name: "# is an operator before a string over two lines", drivers: postgres, query: "SELECT data #>> '{a}', 'x\n--y' AS s FROM t"},
+		{name: "backslash escaped double quote", drivers: mysql, query: `SELECT "it\"s -- here", 2`},
+		{name: "unclosed string", drivers: allDrivers, query: "SELECT 'a -- b"},
+		{name: "unclosed backtick identifier", drivers: mysql, query: "SELECT `a -- b"},
+		{name: "unclosed dollar-quoted string", drivers: postgres, query: "SELECT $x$a -- b"},
+		{name: "backslash at the end", drivers: allDrivers, query: `SELECT 'a -- b\`},
+		{name: "dollar quote with a non-ASCII tag", drivers: postgres, query: "SELECT $é1$a -- b$é1$, 2"},
+		{name: "quote in a # comment", drivers: mysql, query: "SELECT 1 # it's\n-- c\nFROM t", expected: "SELECT 1 # it's\n\nFROM t"},
+	}
+
+	for _, tt := range tests {
+		for _, driver := range tt.drivers {
+			t.Run(tt.name+" "+string(driver), func(t *testing.T) {
+				expected := tt.expected
+				if expected == "" {
+					expected = tt.query
+				}
+				cleanQuery, isValid := sanitizeAndValidateQuery(tt.query, driver)
+				assert.True(t, isValid)
+				assert.Equal(t, expected, cleanQuery)
+			})
+		}
 	}
 }
