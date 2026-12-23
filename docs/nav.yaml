@@ -106,6 +106,7 @@
         - Validate: api/validate.md
     - Embedding Perses Panels: embedding-panels.md
     - UI package architecture: ui-package-architecture.md
+    - Validation architecture: validation-architecture.md
     - Plugins:
         - Common definitions: plugins/common.md
         - CUE in Perses: plugins/cue.md
