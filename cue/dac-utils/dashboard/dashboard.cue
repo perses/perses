@@ -65,12 +65,12 @@ v1.#Dashboard & {
 		}
 		if #tabs == _|_ {
 			panels: {for group in #panelGroups {group.panels}}
-    		layouts: [
-    			for group in #panelGroups {group.layout},
-    		]
+			layouts: [
+				for group in #panelGroups {group.layout},
+			]
 		}
 		if #tabs != _|_ {
-			panels: #tabs.panels
+			panels:  #tabs.panels
 			layouts: [#tabs.layout]
 		}
 		if #duration != _|_ {

@@ -24,8 +24,8 @@ import (
 
 // expected user inputs
 #input: [...{
-	#name:     string
-	#display?: common.#Display
+	#name:        string
+	#display?:    common.#Display
 	#panelGroups: [...panelGroupBuilder]
 }]
 

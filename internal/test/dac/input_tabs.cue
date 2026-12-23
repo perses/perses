@@ -39,13 +39,13 @@ dashboardBuilder & {
 				#display: name: "Overview"
 				#panelGroups: [
 					panelGroupBuilder & {
-						#title: "CPU"
-						#cols:  2
+						#title:  "CPU"
+						#cols:   2
 						#panels: [#markdownPanel & {#title: "cpu"}, #markdownPanel & {#title: "memory"}]
 					},
 					panelGroupBuilder & {
-						#title: "Empty"
-						#cols:  1
+						#title:  "Empty"
+						#cols:   1
 						#panels: []
 					},
 				]
@@ -57,7 +57,7 @@ dashboardBuilder & {
 						#title:       "Disk"
 						#cols:        1
 						#isCollapsed: true
-						#panels: [#markdownPanel & {#title: "disk"}]
+						#panels:      [#markdownPanel & {#title: "disk"}]
 					},
 				]
 			},
