@@ -194,6 +194,10 @@ export interface LogoConfig {
   sign_in_url?: string;
 }
 
+export interface ExperimentalConfig {
+  enable_next_components?: boolean;
+}
+
 export interface FrontendConfig {
   enable_keyboard_shortcuts?: boolean;
   enable_lock_mode?: boolean;
@@ -255,6 +259,7 @@ export interface ConfigModel {
   variable: VariableConfig;
   ephemeral_dashboard: EphemeralDashboardConfig;
   frontend: FrontendConfig;
+  experimental?: ExperimentalConfig;
 }
 
 type ConfigOptions = Omit<UseQueryOptions<ConfigModel, StatusError>, 'queryKey' | 'queryFn'>;

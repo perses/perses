@@ -76,6 +76,8 @@ type Config struct {
 	Search Search `json:"search,omitempty" yaml:"search,omitempty"`
 	// OpenTelemetry contains the config to export the traces of the Perses server with OTLP.
 	OpenTelemetry OpenTelemetry `json:"opentelemetry,omitempty" yaml:"opentelemetry,omitempty"`
+	// Experimental contains the features that are not stable yet.
+	Experimental *Experimental `json:"experimental,omitempty" yaml:"experimental,omitempty"`
 }
 
 func (c *Config) Verify() error {

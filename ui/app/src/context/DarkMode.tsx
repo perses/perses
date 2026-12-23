@@ -14,11 +14,15 @@
 import { CssBaseline, ThemeProvider, useMediaQuery } from '@mui/material';
 import type { PersesChartsTheme } from '@perses-dev/components';
 import { ChartsProvider, generateChartsTheme, getTheme, useLocalStorage } from '@perses-dev/components';
+import { ComponentsProvider, ThemeModeProvider } from '@perses-dev/components/next';
+import { defaultComponents, defaultIcons } from '@perses-dev/components/next/primitives/defaults';
 import { TOGGLE_THEME_EVENT } from '@perses-dev/dashboards';
 import type { ReactElement } from 'react';
 import React, { createContext, useContext, useEffect, useMemo } from 'react';
 
 import { useConfig } from '../model/config-client';
+import '@perses-dev/design-tokens/css';
+import '@perses-dev/components/next/css';
 
 // app specific echarts option overrides, empty since perses uses default
 // https://apache.github.io/echarts-handbook/en/concepts/style/#theme
@@ -35,13 +39,15 @@ interface DarkModeContext {
 export const DarkModeContext = createContext<DarkModeContext | undefined>(undefined);
 
 /**
- * Acts as theme provider for MUI and allows switching to dark mode.
+ * Acts as theme provider for MUI and the `next` primitives, and allows switching to dark mode.
+ * Mounts the `next` components only when `experimental.enable_next_components` is set.
  */
 export function DarkModeContextProvider(props: { children: React.ReactNode }): ReactElement {
   const browserPrefersDarkMode = useMediaQuery('(prefers-color-scheme: dark)');
   const { data: config } = useConfig();
   const configuredTheme = config?.frontend.default_user_preferences?.theme;
   const defaultDarkMode = configuredTheme ? configuredTheme === 'dark' : browserPrefersDarkMode;
+  const isNextComponentsEnabled = config?.experimental?.enable_next_components ?? false;
 
   const [storedDarkMode, setDarkMode] = useLocalStorage<boolean | null>(DARK_MODE_PREFERENCE_KEY, null);
   const isDarkModeEnabled = storedDarkMode ?? defaultDarkMode;
@@ -71,11 +77,21 @@ export function DarkModeContextProvider(props: { children: React.ReactNode }): R
     return generateChartsTheme(theme, { echartsTheme: ECHARTS_THEME_OVERRIDES });
   }, [theme]);
 
+  const children = <DarkModeContext.Provider value={darkModeContext}>{props.children}</DarkModeContext.Provider>;
+
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline enableColorScheme={true} />
       <ChartsProvider chartsTheme={chartsTheme} enablePinning={true}>
-        <DarkModeContext.Provider value={darkModeContext}>{props.children}</DarkModeContext.Provider>
+        <ThemeModeProvider mode={isDarkModeEnabled ? 'dark' : 'light'}>
+          {isNextComponentsEnabled ? (
+            <ComponentsProvider components={defaultComponents} icons={defaultIcons}>
+              {children}
+            </ComponentsProvider>
+          ) : (
+            children
+          )}
+        </ThemeModeProvider>
       </ChartsProvider>
     </ThemeProvider>
   );

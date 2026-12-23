@@ -32,18 +32,18 @@ function chip(page: Page, variableName: string, label: string): Locator {
 
 /**
  * The select-all control of the open list: the unnamed header checkbox ahead of the per-option ones in the MUI
- * selector, or the "N Selected" option row in the next selector.
+ * selector, or the option row whose name ends with the selected count in the next selector.
  */
 function selectAll(page: Page): Locator {
   return page
     .getByRole('checkbox')
     .first()
-    .or(page.getByRole('option', { name: /Selected$/ }));
+    .or(page.getByRole('option', { name: /selected$/i }));
 }
 
 /** The real options of the open list, without the select-all row. */
 function options(page: Page): Locator {
-  return page.getByRole('option', { name: /^(?!.*Selected$)/ });
+  return page.getByRole('option', { name: /^(?!.*selected$)/i });
 }
 
 test.describe('Dashboard: Variable selector', () => {
@@ -87,7 +87,7 @@ test.describe('Dashboard: Variable selector', () => {
     const region = dashboardPage.getVariable('region');
 
     await region.click();
-    await page.getByRole('option', { name: 'All' }).waitFor();
+    await page.getByRole('option', { name: 'All', exact: true }).waitFor();
     await selectAll(page).click();
     await page.keyboard.press('Escape');
 
