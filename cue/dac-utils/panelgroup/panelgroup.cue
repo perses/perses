@@ -31,7 +31,7 @@ import (
 #isCollapsed?:    bool
 #repeatVariable?: string
 #visibility?:     dashboard.#Visibility
-#groupIndex:      number
+#groupIndex:      number | string
 #cols:            >0 & <=#gridCols
 #height:          number | *8
 

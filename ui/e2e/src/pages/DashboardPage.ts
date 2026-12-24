@@ -82,6 +82,8 @@ export class DashboardPage {
   readonly panelGroups: Locator;
   readonly panelGroupHeadings: Locator;
 
+  readonly tabList: Locator;
+
   readonly variableList: Locator;
 
   readonly panelEditor: Locator;
@@ -113,6 +115,8 @@ export class DashboardPage {
 
     this.panelGroups = page.getByTestId('panel-group');
     this.panelGroupHeadings = this.panelGroups.getByTestId('panel-group-header').getByRole('heading', { level: 2 });
+
+    this.tabList = page.getByRole('tablist', { name: 'Dashboard tabs' });
 
     this.variableList = page.getByTestId('variable-list');
 
@@ -230,6 +234,76 @@ export class DashboardPage {
   async addPanelToGroup(panelGroupName: string): Promise<void> {
     const panelGroup = this.getPanelGroup(panelGroupName);
     await panelGroup.addPanel();
+  }
+
+  /**
+   * TAB HELPERS
+   */
+
+  getTab(label: string): Locator {
+    return this.tabList.getByRole('tab', { name: label, exact: true });
+  }
+
+  async expectTabLabels(labels: string[]): Promise<void> {
+    await expect(this.tabList.getByRole('tab')).toHaveText(labels);
+  }
+
+  async selectTab(label: string): Promise<void> {
+    await this.getTab(label).click();
+    await this.expectActiveTab(label);
+  }
+
+  async expectActiveTab(label: string): Promise<void> {
+    await expect(this.getTab(label)).toHaveAttribute('aria-selected', 'true');
+  }
+
+  async useTabs(): Promise<void> {
+    await this.toolbar.getByRole('button', { name: 'Use tabs' }).click();
+    await expect(this.tabList).toBeVisible();
+  }
+
+  async removeTabs(): Promise<void> {
+    await this.toolbar.getByRole('button', { name: 'Remove tabs' }).click();
+    await this.getDialog('Remove the tabs?').getByRole('button', { name: 'Remove tabs and keep panel groups' }).click();
+    await expect(this.tabList).toBeHidden();
+  }
+
+  private async submitTabLabel(button: string, dialogName: string, label: string): Promise<void> {
+    await this.page.getByRole('button', { name: button, exact: true }).click();
+    const dialog = this.getDialog(dialogName);
+    const input = dialog.getByRole('textbox', { name: 'Tab label' });
+    await input.clear();
+    await input.fill(label);
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).toBeHidden();
+  }
+
+  async addTab(label: string): Promise<void> {
+    await this.submitTabLabel('Add tab', 'Add Tab', label);
+  }
+
+  async renameActiveTab(label: string): Promise<void> {
+    await this.submitTabLabel('Rename tab', 'Rename Tab', label);
+  }
+
+  async moveActiveTab(direction: 'left' | 'right'): Promise<void> {
+    await this.page.getByRole('button', { name: `Move tab ${direction}` }).click();
+  }
+
+  getDeleteTabButton(): Locator {
+    return this.page.getByRole('button', { name: 'Delete tab' });
+  }
+
+  async deleteActiveTab(): Promise<void> {
+    await this.getDeleteTabButton().click();
+    const dialog = this.getDialog('Delete Tab');
+    await dialog.getByRole('button', { name: 'Delete' }).click();
+    await expect(dialog).toBeHidden();
+  }
+
+  async movePanelGroupToTab(panelGroupName: string, tabLabel: string): Promise<void> {
+    await this.page.getByRole('button', { name: `move group ${panelGroupName} to another tab` }).click();
+    await this.page.getByRole('menuitem', { name: tabLabel, exact: true }).click();
   }
 
   /**

@@ -82,12 +82,26 @@ func verifyAndSetJSONReferences(layouts []dashboardSpec.Layout, panels map[strin
 	for _, layout := range layouts {
 		switch spec := layout.Spec.(type) {
 		case *dashboardSpec.GridLayoutSpec:
-			for _, item := range spec.Items {
-				if err := checkAndSetRef(item.Content, panels); err != nil {
-					return err
+			if err := verifyAndSetGridItemsReferences(spec.Items, panels); err != nil {
+				return err
+			}
+		case *dashboardSpec.TabLayoutSpec:
+			for _, tab := range spec.Tabs {
+				for _, grid := range tab.Layouts {
+					if err := verifyAndSetGridItemsReferences(grid.Spec.Items, panels); err != nil {
+						return err
+					}
 				}
 			}
+		}
+	}
+	return nil
+}
 
+func verifyAndSetGridItemsReferences(items []dashboardSpec.GridItem, panels map[string]*dashboardSpec.Panel) error {
+	for _, item := range items {
+		if err := checkAndSetRef(item.Content, panels); err != nil {
+			return err
 		}
 	}
 	return nil

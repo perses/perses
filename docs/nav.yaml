@@ -51,6 +51,7 @@
             - CUE SDK for Dashboard-as-Code: dac/cue/README.md
             - Dashboard: dac/cue/dashboard.md
             - Panel Groups: dac/cue/panelgroups.md
+            - Tabs: dac/cue/tabs.md
             - Variable:
                 - Variable Group: dac/cue/variable/group.md
                 - List Variable: dac/cue/variable/list.md
@@ -72,6 +73,7 @@
             - Panel: dac/go/panel.md
             - Panel Group: dac/go/panel-group.md
             - Query: dac/go/query.md
+            - Tab: dac/go/tab.md
             - Variable: dac/go/variable.md
             - Variable Group: dac/go/variable-group.md
             - Helpers:
