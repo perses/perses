@@ -54,6 +54,13 @@ object "Project" "perses" has been deleted
 `,
 		},
 		{
+			Title:           "delete all resources of a kind without project",
+			Args:            []string{"folders", "--all"},
+			APIClient:       fakeapi.New(),
+			IsErrorExpected: true,
+			ExpectedMessage: "project is not defined. Please set it using the flag --project or using the command perses project <project_name>",
+		},
+		{
 			Title:           "delete a single resource",
 			Args:            []string{"folders", "ff15", "--project", "perses"},
 			APIClient:       fakeapi.New(),
