@@ -71,6 +71,12 @@ func (o *option) Complete(args []string) error {
 		if !o.all && len(args) < 2 {
 			return fmt.Errorf("you have to specify the resource name you would like to delete")
 		}
+		// Without a project, the flag --all would delete the resources of every project.
+		if !modelV1.IsGlobal(o.kind) {
+			if projectErr := o.ProjectOption.Complete(); projectErr != nil {
+				return projectErr
+			}
+		}
 	}
 	// Set the API Client to use
 	apiClient, err := config.Global.GetAPIClient()
