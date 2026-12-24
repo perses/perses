@@ -783,5 +783,15 @@ describe('sortDashboardTableStringColumn', () => {
         sortDashboardTableStringColumn(row('Folder', 'x', 'proj-a'), row('Dashboard', 'x', 'proj-b'), 'project', true),
       ).toBeGreaterThan(0);
     });
+
+    it('sorts numeric suffixes naturally for folders and dashboards', () => {
+      const items = [row('Dashboard', 'Team 10'), row('Dashboard', 'Team 2'), row('Dashboard', 'Team 1')];
+      const sorted = items.toSorted((a, b) => sortDashboardTableStringColumn(a, b, 'displayName', false));
+      expect(sorted.map((item) => item.original.displayName)).toEqual(['Team 1', 'Team 2', 'Team 10']);
+
+      const folders = [row('Folder', 'Team 10'), row('Folder', 'Team 2'), row('Folder', 'Team 1')];
+      const sortedFolders = folders.toSorted((a, b) => sortDashboardTableStringColumn(a, b, 'displayName', false));
+      expect(sortedFolders.map((item) => item.original.displayName)).toEqual(['Team 1', 'Team 2', 'Team 10']);
+    });
   });
 });
