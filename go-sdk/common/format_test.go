@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"gopkg.in/yaml.v3"
 )
 
 // validUnits lists every unit string the package exports as a legal Format
@@ -38,6 +39,10 @@ var validUnits = []string{
 	string(SouthKoreanWonUnit), string(NorwegianKroneUnit), string(NewZealandDollarUnit), string(SwedishKronaDollarUnit),
 	string(SingaporeDollarUnit), string(USDollarUnit),
 	string(CelsiusUnit), string(FahrenheitUnit),
+	string(WattsUnit), string(VoltAmperesReactiveUnit), string(VoltAmperesUnit),
+	string(WattHoursUnit), string(VoltAmpereReactiveHoursUnit), string(VoltAmpereHoursUnit),
+	string(AmpereHoursUnit), string(OhmsUnit), string(VoltsUnit),
+	string(AmperesUnit), string(HertzUnit),
 	string(DatetimeISOUnit), string(DatetimeUSUnit), string(DatetimeLocalUnit), string(DateISOUnit), string(DateUSUnit), string(DateLocalUnit),
 	string(TimeLocalUnit), string(TimeISOUnit), string(TimeUSUnit), string(RelativeTimeUnit), string(UnixTimestampUnit), string(UnixTimestampMsUnit),
 }
@@ -55,36 +60,38 @@ func TestFormatUnmarshalJSONValidUnits(t *testing.T) {
 	}
 }
 
-func TestFormatUnmarshalJSON(t *testing.T) {
-	testCases := []struct {
-		name        string
-		json        string
-		expectError bool
-	}{
-		// Regression cases: these exported units were rejected as "unknown format".
-		{name: "bits", json: `{"unit":"bits"}`},
-		{name: "decbits", json: `{"unit":"decbits"}`},
-		{name: "sek", json: `{"unit":"sek"}`},
-		{name: "sgd", json: `{"unit":"sgd"}`},
-		{name: "usd", json: `{"unit":"usd"}`},
-		{name: "celsius", json: `{"unit":"celsius"}`},
-		{name: "fahrenheit", json: `{"unit":"fahrenheit"}`},
-		{name: "datetime-iso", json: `{"unit":"datetime-iso"}`},
-		{name: "unix-timestamp", json: `{"unit":"unix-timestamp"}`},
-		{name: "no unit", json: `{"decimalPlaces":2}`},
-		{name: "unknown unit", json: `{"unit":"not-a-unit"}`, expectError: true},
+func TestFormatUnmarshal(t *testing.T) {
+	// Use wire values independent of the Go constants to catch spelling errors.
+	units := []string{
+		"bits", "decbits", "sek", "sgd", "usd", "celsius", "fahrenheit",
+		"datetime-iso", "unix-timestamp",
+		"watts", "volt-amperes-reactive", "volt-amperes", "watt-hours",
+		"volt-ampere-reactive-hours", "volt-ampere-hours", "ampere-hours",
+		"ohms", "volts", "amperes", "hertz",
 	}
 
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			var f Format
-			err := json.Unmarshal([]byte(tc.json), &f)
-			if tc.expectError {
-				assert.Error(t, err)
-				assert.Contains(t, err.Error(), "unknown format")
-			} else {
+	// JSON objects are also valid YAML flow mappings.
+	for name, unmarshal := range map[string]func([]byte, any) error{
+		"JSON": json.Unmarshal,
+		"YAML": yaml.Unmarshal,
+	} {
+		for _, unit := range units {
+			t.Run(name+"/"+unit, func(t *testing.T) {
+				var f Format
+				err := unmarshal([]byte(`{"unit":"`+unit+`"}`), &f)
 				assert.NoError(t, err)
-			}
+				assert.Equal(t, &unit, f.Unit)
+			})
+		}
+		t.Run(name+"/no unit", func(t *testing.T) {
+			var f Format
+			assert.NoError(t, unmarshal([]byte(`{"decimalPlaces":2}`), &f))
+			assert.Nil(t, f.Unit)
+		})
+		t.Run(name+"/unknown unit", func(t *testing.T) {
+			var f Format
+			err := unmarshal([]byte(`{"unit":"not-a-unit"}`), &f)
+			assert.ErrorContains(t, err, "unknown format")
 		})
 	}
 }
