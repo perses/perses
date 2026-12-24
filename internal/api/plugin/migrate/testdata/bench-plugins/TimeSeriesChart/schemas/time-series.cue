@@ -71,7 +71,7 @@ spec: close({
 	lineStyle?:   #lineStyle
 	areaOpacity?: #areaOpacity
 	format?:      common.#format
-	negativeY?:   bool // render the query's series below the X axis
+	negativeY?:   bool                           // render the query's series below the X axis
 	stack?:       bool
 }]
 
