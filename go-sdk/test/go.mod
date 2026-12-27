@@ -1,6 +1,6 @@
 module dac-test
 
-go 1.27.4
+go 1.27.5
 
 replace github.com/perses/perses => ../../ // Use current version
 
@@ -27,9 +27,9 @@ require (
 	github.com/perses/common v0.35.0 // indirect
 	github.com/prometheus/client_golang v1.25.0 // indirect
 	github.com/prometheus/client_model v0.6.3 // indirect
-	github.com/prometheus/common v0.74.0 // indirect
-	github.com/prometheus/procfs v0.22.0 // indirect
-	github.com/zitadel/oidc/v3 v3.55.1 // indirect
+	github.com/prometheus/common v0.75.0 // indirect
+	github.com/prometheus/procfs v0.23.0 // indirect
+	github.com/zitadel/oidc/v3 v3.56.0 // indirect
 	github.com/zitadel/schema v1.3.2 // indirect
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
