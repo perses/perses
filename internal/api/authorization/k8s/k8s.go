@@ -58,13 +58,13 @@ func New(conf config.Config) (*k8sImpl, error) {
 
 	kubeClient, err := kubernetes.NewForConfig(kubeconfig)
 	if err != nil {
-		return nil, nil
+		return nil, fmt.Errorf("unable to create the kubernetes client: %w", err)
 	}
 
 	sarClient := kubeClient.AuthorizationV1()
 	k8sAuthorizer, err := newAuthorizer(sarClient, conf.Security.Authorization.Provider.Kubernetes)
 	if err != nil {
-		return nil, nil
+		return nil, fmt.Errorf("unable to create the kubernetes authorizer: %w", err)
 	}
 
 	tokenClient := kubeClient.AuthenticationV1()
@@ -73,7 +73,7 @@ func New(conf config.Config) (*k8sImpl, error) {
 		conf.Security.Authorization.Provider.Kubernetes,
 	)
 	if err != nil {
-		return nil, nil
+		return nil, fmt.Errorf("unable to create the kubernetes authenticator: %w", err)
 	}
 
 	return &k8sImpl{
