@@ -14,10 +14,11 @@
 package remove
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
-	"sort"
+	"slices"
 
 	persesCMD "github.com/perses/perses/internal/cli/cmd"
 	"github.com/perses/perses/internal/cli/config"
@@ -87,10 +88,12 @@ func (o *option) Validate() error {
 }
 
 func (o *option) Execute() error {
-	sort.Slice(o.names, func(i, j int) bool {
-		return o.names[i].kind <= o.names[j].kind &&
-			o.names[i].name <= o.names[j].name &&
-			o.names[i].project <= o.names[j].project
+	slices.SortFunc(o.names, func(a, b keyCombination) int {
+		return cmp.Or(
+			cmp.Compare(a.kind, b.kind),
+			cmp.Compare(a.name, b.name),
+			cmp.Compare(a.project, b.project),
+		)
 	})
 	for _, key := range o.names {
 		kind := key.kind
