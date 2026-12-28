@@ -131,6 +131,9 @@ spec: <Plugin specification>
 
 ### Layout specification
 
+A layout is either a panel group (`Grid`) or a set of tabs (`Tabs`). By default, `layouts` is a list of panel groups,
+displayed one after the other. A dashboard can instead organize its panel groups in tabs, with a single `Tabs` layout.
+
 ```yaml
 kind: "Grid"
 spec:
@@ -161,6 +164,58 @@ spec:
       height: 3
       content:
         $ref": "#/spec/panels/statTotalRAM"
+```
+
+#### Tabs layout
+
+```yaml
+kind: "Tabs"
+spec:
+  tabs:
+    - <Tab specification>
+  # Index (starting at 0) of the tab displayed by default. The first tab is displayed when not set.
+  [ defaultTab: <int> ]
+```
+
+A `Tabs` layout must be the only layout of the dashboard, and it must have at least one tab.
+
+Example:
+
+```yaml
+kind: "Tabs"
+spec:
+  defaultTab: 1
+  tabs:
+    - name: "overview"
+      display:
+        name: "Overview"
+      layouts:
+        - kind: "Grid"
+          spec:
+            display:
+              title: "CPU"
+            items:
+              - x: 0
+                y: 0
+                width: 12
+                height: 6
+                content:
+                  "$ref": "#/spec/panels/cpu"
+    - name: "details"
+      layouts: []
+```
+
+#### Tab specification
+
+```yaml
+# Identifier of the tab, used in the URL of the dashboard (`?tab=<name>`). It must be unique within the tabs layout,
+# and follow the same rules as the other names of Perses (letters, digits, `_`, `.` and `-`).
+name: <string>
+# The label (and optional description) displayed in the tab bar. The name is displayed when not set.
+[ display: <Display specification> ]
+# The panel groups of the tab. Only layouts of kind `Grid` are allowed.
+layouts:
+  [ - <Layout specification> ]
 ```
 
 ### Grid Display specification

@@ -41,6 +41,10 @@ func New(name string, options ...Option) (Builder, error) {
 		}
 	}
 
+	if err := resolveDefaultTab(builder); err != nil {
+		return *builder, err
+	}
+
 	if err := common.ValidateID(builder.Dashboard.Metadata.Name); err != nil {
 		return *builder, fmt.Errorf("invalid dashboard metadata name %q: %w", builder.Dashboard.Metadata.Name, err)
 	}
@@ -49,5 +53,6 @@ func New(name string, options ...Option) (Builder, error) {
 }
 
 type Builder struct {
-	Dashboard v1.Dashboard `json:"-" yaml:"-"`
+	Dashboard      v1.Dashboard `json:"-" yaml:"-"`
+	defaultTabName string
 }

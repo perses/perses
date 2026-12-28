@@ -1938,9 +1938,7 @@
             },
             "allowAllValue": true,
             "allowMultiple": true,
-            "defaultValue": [
-              "us-east"
-            ],
+            "defaultValue": ["us-east"],
             "plugin": {
               "kind": "StaticListVariable",
               "spec": {
@@ -12776,10 +12774,7 @@
       "createdAt": "2026-01-01T00:00:00Z",
       "updatedAt": "2026-01-01T00:00:00Z",
       "version": 0,
-      "tags": [
-        "tagfilter-prod",
-        "tagfilter-api"
-      ]
+      "tags": ["tagfilter-prod", "tagfilter-api"]
     },
     "spec": {
       "display": {
@@ -12798,10 +12793,7 @@
       "createdAt": "2026-01-01T00:00:00Z",
       "updatedAt": "2026-01-01T00:00:00Z",
       "version": 0,
-      "tags": [
-        "tagfilter-prod",
-        "tagfilter-web"
-      ]
+      "tags": ["tagfilter-prod", "tagfilter-web"]
     },
     "spec": {
       "display": {
@@ -12820,9 +12812,7 @@
       "createdAt": "2026-01-01T00:00:00Z",
       "updatedAt": "2026-01-01T00:00:00Z",
       "version": 0,
-      "tags": [
-        "tagfilter-staging"
-      ]
+      "tags": ["tagfilter-staging"]
     },
     "spec": {
       "display": {
@@ -12841,9 +12831,7 @@
       "createdAt": "2026-01-01T00:00:00Z",
       "updatedAt": "2026-01-01T00:00:00Z",
       "version": 0,
-      "tags": [
-        "tagfilter-nested"
-      ]
+      "tags": ["tagfilter-nested"]
     },
     "spec": {
       "display": {
@@ -12852,6 +12840,222 @@
       "duration": "1h",
       "panels": {},
       "layouts": []
+    }
+  },
+  {
+    "kind": "Dashboard",
+    "metadata": {
+      "name": "TabsLayout",
+      "project": "testing",
+      "createdAt": "2026-12-01T00:00:00Z",
+      "updatedAt": "2026-12-01T00:00:00Z",
+      "version": 0
+    },
+    "spec": {
+      "duration": "1h",
+      "variables": [],
+      "panels": {
+        "overviewNote": {
+          "kind": "Panel",
+          "spec": {
+            "display": {
+              "name": "Overview Note"
+            },
+            "plugin": {
+              "kind": "Markdown",
+              "spec": {
+                "text": "Overview tab"
+              }
+            }
+          }
+        },
+        "overviewRequests": {
+          "kind": "Panel",
+          "spec": {
+            "display": {
+              "name": "Overview Requests"
+            },
+            "plugin": {
+              "kind": "TimeSeriesChart",
+              "spec": {}
+            },
+            "queries": [
+              {
+                "kind": "TimeSeriesQuery",
+                "spec": {
+                  "plugin": {
+                    "kind": "PrometheusTimeSeriesQuery",
+                    "spec": {
+                      "query": "up{job=\"overview_tab_query\"}"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "detailsRequests": {
+          "kind": "Panel",
+          "spec": {
+            "display": {
+              "name": "Details Requests"
+            },
+            "plugin": {
+              "kind": "TimeSeriesChart",
+              "spec": {}
+            },
+            "queries": [
+              {
+                "kind": "TimeSeriesQuery",
+                "spec": {
+                  "plugin": {
+                    "kind": "PrometheusTimeSeriesQuery",
+                    "spec": {
+                      "query": "up{job=\"details_tab_query\"}"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "detailsNote": {
+          "kind": "Panel",
+          "spec": {
+            "display": {
+              "name": "Details Note"
+            },
+            "plugin": {
+              "kind": "Markdown",
+              "spec": {
+                "text": "Details tab"
+              }
+            }
+          }
+        }
+      },
+      "layouts": [
+        {
+          "kind": "Tabs",
+          "spec": {
+            "defaultTab": "details",
+            "tabs": [
+              {
+                "name": "overview",
+                "display": {
+                  "name": "Overview"
+                },
+                "layouts": [
+                  {
+                    "kind": "Grid",
+                    "spec": {
+                      "display": {
+                        "title": "Overview Notes",
+                        "collapse": {
+                          "open": true
+                        }
+                      },
+                      "items": [
+                        {
+                          "x": 0,
+                          "y": 0,
+                          "width": 12,
+                          "height": 4,
+                          "content": {
+                            "$ref": "#/spec/panels/overviewNote"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "kind": "Grid",
+                    "spec": {
+                      "display": {
+                        "title": "Overview Metrics",
+                        "collapse": {
+                          "open": true
+                        }
+                      },
+                      "items": [
+                        {
+                          "x": 0,
+                          "y": 0,
+                          "width": 12,
+                          "height": 6,
+                          "content": {
+                            "$ref": "#/spec/panels/overviewRequests"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "details",
+                "display": {
+                  "name": "Details",
+                  "description": "Detailed metrics"
+                },
+                "layouts": [
+                  {
+                    "kind": "Grid",
+                    "spec": {
+                      "display": {
+                        "title": "Details Metrics",
+                        "collapse": {
+                          "open": true
+                        }
+                      },
+                      "items": [
+                        {
+                          "x": 0,
+                          "y": 0,
+                          "width": 12,
+                          "height": 6,
+                          "content": {
+                            "$ref": "#/spec/panels/detailsRequests"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "kind": "Grid",
+                    "spec": {
+                      "display": {
+                        "title": "Details Notes",
+                        "collapse": {
+                          "open": true
+                        }
+                      },
+                      "items": [
+                        {
+                          "x": 0,
+                          "y": 0,
+                          "width": 12,
+                          "height": 4,
+                          "content": {
+                            "$ref": "#/spec/panels/detailsNote"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "empty",
+                "display": {
+                  "name": "Empty"
+                },
+                "layouts": []
+              }
+            ]
+          }
+        }
+      ]
     }
   }
 ]

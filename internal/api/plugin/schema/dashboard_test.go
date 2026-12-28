@@ -15,6 +15,7 @@ package schema
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -22,6 +23,7 @@ import (
 	"cuelang.org/go/cue/cuecontext"
 	"cuelang.org/go/cue/parser"
 	apiCue "github.com/perses/perses/internal/api/cue"
+	"github.com/perses/spec/go/dashboard"
 	specPlugin "github.com/perses/spec/go/plugin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -36,6 +38,18 @@ func TestDashboardToCue(t *testing.T) {
 	assert.True(t, dashDef.Exists(), "expected #Dashboard definition in the result")
 
 	assert.NoError(t, result.Validate(dashboardCueValidationOptions...))
+}
+
+func TestTabSchemaTypesMatchSpec(t *testing.T) {
+	jsonFields := func(typ reflect.Type) []string {
+		var fields []string
+		for field := range typ.Fields() {
+			fields = append(fields, field.Tag.Get("json"))
+		}
+		return fields
+	}
+	assert.Equal(t, jsonFields(reflect.TypeFor[dashboard.TabLayoutSpec]()), jsonFields(reflect.TypeFor[tabLayoutSpecSchema]()))
+	assert.Equal(t, jsonFields(reflect.TypeFor[dashboard.TabItem]()), jsonFields(reflect.TypeFor[tabItemSchema]()))
 }
 
 func TestDashboardToCueServerManagedMetadataIsOptional(t *testing.T) {
@@ -134,6 +148,8 @@ func TestGeneratedDashboardSchemaValidatesDashboards(t *testing.T) {
 	}
 
 	const metadata = `"metadata": {"name": "test", "project": "test"}`
+	const gridLayout = `{"kind": "Grid", "spec": {"display": {"title": "Group", "collapse": {"open": true}}, "items": [{"x": 0, "y": 0, "width": 12, "height": 6, "content": {"$ref": "#/spec/panels/p"}}]}}`
+	const panelsField = `"panels": {"p": {"kind": "Panel", "spec": {"display": {"name": "p"}, "plugin": {"kind": "FirstChart", "spec": {"a": "a", "b": {"c": [{"e": "e"}]}}}}}}`
 	testSuite := []struct {
 		title     string
 		dashboard string
@@ -264,6 +280,40 @@ func TestGeneratedDashboardSchemaValidatesDashboards(t *testing.T) {
 			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {"layouts": [], "duration": "1h",
 				"panels": {"p": {"kind": "Panel", "spec": {"display": {"name": "p"}, "plugin": {"kind": "AliasChart", "spec": {"thresholds": {"warn": {"name": "crit", "value": 1}}}}}}}}}`,
 			wantErr: true,
+		},
+		{
+			title:     "grid layout",
+			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {` + panelsField + `, "duration": "1h", "layouts": [` + gridLayout + `]}}`,
+		},
+		{
+			title: "tabs layout",
+			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {` + panelsField + `, "duration": "1h", "layouts": [
+				{"kind": "Tabs", "spec": {"defaultTab": "empty", "tabs": [
+					{"name": "overview", "display": {"name": "Overview", "description": "Main view"}, "layouts": [` + gridLayout + `]},
+					{"name": "empty", "layouts": []}
+				]}}
+			]}}`,
+		},
+		{
+			title: "tabs layout nested in a tab",
+			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {` + panelsField + `, "duration": "1h", "layouts": [
+				{"kind": "Tabs", "spec": {"tabs": [
+					{"name": "outer", "layouts": [{"kind": "Tabs", "spec": {"tabs": [{"name": "inner", "layouts": [` + gridLayout + `]}]}}]}
+				]}}
+			]}}`,
+			wantErr: true,
+		},
+		{
+			title: "tab without name",
+			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {` + panelsField + `, "duration": "1h", "layouts": [
+				{"kind": "Tabs", "spec": {"tabs": [{"layouts": [` + gridLayout + `]}]}}
+			]}}`,
+			wantErr: true,
+		},
+		{
+			title:     "unknown layout kind",
+			dashboard: `{"kind": "Dashboard", ` + metadata + `, "spec": {` + panelsField + `, "duration": "1h", "layouts": [{"kind": "Unknown", "spec": {"items": []}}]}}`,
+			wantErr:   true,
 		},
 	}
 	for _, test := range testSuite {

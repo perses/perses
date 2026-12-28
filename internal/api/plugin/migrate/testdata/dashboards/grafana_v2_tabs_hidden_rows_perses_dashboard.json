@@ -1,0 +1,286 @@
+{
+  "kind": "Dashboard",
+  "metadata": {
+    "name": "tabs-hidden-rows",
+    "createdAt": "0001-01-01T00:00:00Z",
+    "updatedAt": "0001-01-01T00:00:00Z",
+    "version": 0,
+    "project": ""
+  },
+  "spec": {
+    "display": {
+      "name": "Tabs with hidden header rows"
+    },
+    "variables": [
+      {
+        "kind": "TextVariable",
+        "spec": {
+          "display": {
+            "name": "My Constant Variable",
+            "description": "This Custom variable should be translated into a TextVariable in Perses, with constant flag set to true",
+            "hidden": true
+          },
+          "value": "job!=\"\"",
+          "constant": true,
+          "name": "MyConst"
+        }
+      },
+      {
+        "kind": "TextVariable",
+        "spec": {
+          "display": {
+            "name": "My Text Box Variable",
+            "description": "This Text box variable should be translated into a TextVariable in Perses, with constant flag set to false"
+          },
+          "value": "\u003cplaceholder text\u003e",
+          "name": "MyTextBox"
+        }
+      },
+      {
+        "kind": "ListVariable",
+        "spec": {
+          "display": {},
+          "defaultValue": "1",
+          "allowAllValue": false,
+          "allowMultiple": false,
+          "plugin": {
+            "kind": "SomeVariable",
+            "spec": {
+              "values": [
+                "1",
+                "2",
+                "3"
+              ]
+            }
+          },
+          "name": "MyList"
+        }
+      }
+    ],
+    "annotations": [
+      {
+        "display": {
+          "name": "Deployments",
+          "hidden": true,
+          "color": "#f2495c"
+        },
+        "plugin": {
+          "kind": "SomeAnnotation",
+          "spec": {
+            "datasource": {
+              "kind": "ExoticTSDB",
+              "name": "my-monitoring-db"
+            },
+            "expr": "changes(deployment_version[5m]) \u003e 0"
+          }
+        }
+      }
+    ],
+    "panels": {
+      "0_0": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Some metrics",
+            "description": "Just displaying some metrics with a Gauge panel"
+          },
+          "plugin": {
+            "kind": "Markdown",
+            "spec": {
+              "text": "**Migration from Grafana not supported !**"
+            }
+          }
+        }
+      },
+      "1_0": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Some metrics",
+            "description": "Just displaying some metrics with a BarGauge panel"
+          },
+          "plugin": {
+            "kind": "Markdown",
+            "spec": {
+              "text": "**Migration from Grafana not supported !**"
+            }
+          }
+        }
+      },
+      "3_0": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Some metrics",
+            "description": "Just displaying some metrics with a TimeSeries panel"
+          },
+          "plugin": {
+            "kind": "FooChart",
+            "spec": {
+              "expr": "up{$MyTextBox,$MyConst} * 100",
+              "iwas": "timeseries"
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "ExoticQuery",
+                  "spec": {
+                    "query": "up{$MyTextBox,$MyConst} * 100"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "4_0": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Some metrics",
+            "description": "Just displaying some metrics with a Stat panel"
+          },
+          "plugin": {
+            "kind": "BarChart",
+            "spec": {
+              "nested": {
+                "iwas": "stat"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "ExoticQuery",
+                  "spec": {
+                    "query": "sum(up{$MyTextBox,$MyConst})"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "layouts": [
+      {
+        "kind": "Tabs",
+        "spec": {
+          "tabs": [
+            {
+              "name": "hidden_first",
+              "display": {
+                "name": "Hidden first"
+              },
+              "layouts": [
+                {
+                  "kind": "Grid",
+                  "spec": {
+                    "display": {
+                      "title": "Hidden first",
+                      "collapse": {
+                        "open": true
+                      }
+                    },
+                    "items": [
+                      {
+                        "x": 0,
+                        "y": 1,
+                        "width": 24,
+                        "height": 8,
+                        "content": {
+                          "$ref": "#/spec/panels/0_0"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "kind": "Grid",
+                  "spec": {
+                    "display": {
+                      "title": "Visible",
+                      "collapse": {
+                        "open": true
+                      }
+                    },
+                    "items": [
+                      {
+                        "x": 0,
+                        "y": 10,
+                        "width": 24,
+                        "height": 8,
+                        "content": {
+                          "$ref": "#/spec/panels/1_0"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "hidden_after",
+              "display": {
+                "name": "Hidden after"
+              },
+              "layouts": [
+                {
+                  "kind": "Grid",
+                  "spec": {
+                    "display": {
+                      "title": "Visible",
+                      "collapse": {
+                        "open": true
+                      }
+                    },
+                    "items": [
+                      {
+                        "x": 0,
+                        "y": 20,
+                        "width": 24,
+                        "height": 8,
+                        "content": {
+                          "$ref": "#/spec/panels/3_0"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "kind": "Grid",
+                  "spec": {
+                    "display": {
+                      "title": "Hidden",
+                      "collapse": {
+                        "open": true
+                      }
+                    },
+                    "items": [
+                      {
+                        "x": 0,
+                        "y": 29,
+                        "width": 24,
+                        "height": 8,
+                        "content": {
+                          "$ref": "#/spec/panels/4_0"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "duration": "1h",
+    "refreshInterval": "1m"
+  }
+}

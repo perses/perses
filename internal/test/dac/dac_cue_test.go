@@ -47,6 +47,11 @@ func TestDashboardAsCodeCUESDK(t *testing.T) {
 			inputCUEFile:           "input.cue",
 			expectedOutputJSONFile: "expected_output.json",
 		},
+		{
+			title:                  "Dashboard organized in tabs - DaC def that relies on the tabs util",
+			inputCUEFile:           "input_tabs.cue",
+			expectedOutputJSONFile: "expected_tabs_output.json",
+		},
 	}
 
 	for _, test := range testSuite {
