@@ -29,7 +29,7 @@ export default defineConfig({
     deps: {
       // Pre-bundle the icon barrel once instead of transforming its thousands of files for every test file.
       optimizer: {
-        web: { enabled: true, include: ['mdi-material-ui'] },
+        client: { enabled: true, include: ['mdi-material-ui'] },
       },
     },
     server: {
