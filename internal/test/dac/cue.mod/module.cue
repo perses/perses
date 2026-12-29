@@ -27,7 +27,7 @@ deps: {
 		default: true
 	}
 	"github.com/perses/shared/cue@v0": {
-		v:       "v0.55.0-rc.1"
+		v:       "v0.56.0-beta.7"
 		default: true
 	}
 	"github.com/perses/spec/cue@v0": {

@@ -59,12 +59,10 @@ function bumpVersion() {
   fi
   # upgrade the @perses-dev/* dependencies on all packages
   for workspace in ${workspaces}; do
-    # sed -i syntax is different on mac and linux
-    if [[ "$OSTYPE" == "darwin"* ]]; then
-      sed -E -i "" "s|(\"@perses-dev/internal.+\": )\".+\"|\1\"${version}\"|" "${workspace}"/package.json
-    else
-      sed -E -i "s|(\"@perses-dev/internal.+\": )\".+\"|\1\"${version}\"|" "${workspace}"/package.json
-    fi
+    manifest="${workspace}/package.json"
+    # BSD and GNU sed both accept an attached backup suffix.
+    sed -E -i.bak "s|(\"@perses-dev/internal.+\": )\".+\"|\1\"${version}\"|" "$manifest"
+    rm -- "${manifest}.bak"
   done
 
   # increase the version on all packages

@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.56.0-beta.0 / 2026-12-29
+
+### Core & UI
+
+- [FEATURE] add dev flag for experimental.enable_next_components, mount ComponentsProvider, and load design tokens in the app (#4804)
+- [FEATURE] Add panel group visibility to the Go SDK and CUE DaC utils (#4586)
+- [ENHANCEMENT] Upgrade the CUE SDK to v0.18 (#4887)
+- [ENHANCEMENT] Allow closing CRUD drawers on click out, with discard confirmation (#4616)
+- [BUGFIX] Keep -- and /* in quoted strings in the SQL proxy (#4902)
+- [BUGFIX] Keep the spaces of the PostgreSQL options in the SQL proxy (#4901)
+- [BUGFIX] OAuth/OIDC login: keep a backslash in the query of the redirect
+- [BUGFIX] OAuth/OIDC login: only redirect to a path on the Perses origin
+- [BUGFIX] user: tighten the sign-up tests and correct two comments
+- [BUGFIX] e2e: delete the roles and role bindings of the projects the tests clean up
+- [BUGFIX] user: test the sign-up when the GlobalRoleBindings can't be listed
+- [BUGFIX] user: test the sign-up with OAuth/OIDC users and provisioning
+- [BUGFIX] user: refuse the sign-up of a name used by a role binding
+- [BUGFIX] user: add the lookup of a user name in the role bindings
+- [BUGFIX] config: disable the sign-up when the native provider is disabled
+- [BUGFIX] SQL proxy: reject OUTFILE / DUMPFILE in executable comments too
+- [BUGFIX] SQL proxy: reject OUTFILE / DUMPFILE whatever separates them from INTO
+- [DOC] security: say that disable_sign_up only concerns the native users
+- [DOC] security: document what the sign-up check doesn't cover
+- [DOC] configuration: link the sign-up note to the security considerations
+- [DOC] security: explain how the sign-up and the role bindings interact
+
+### Plugins improvements
+
+- [FEATURE] prometheus, loki: provide the MCP tools of the datasources (#993)
+- [ENHANCEMENT] Prometheus: show either the resolved query or the tree view below the PromQL editor (#1036)
+- [BUGFIX] Prometheus: update the interpolated query and tree view while editing the query (#1035)
+- [BUGFIX] Prometheus: keep formatted PromQL valid for UTF-8 label names and line breaks (#1025)
+
 ## 0.56.0-alpha.0 / 2026-12-16
 
 This is a really early alpha release of v0.56.0, and it is not recommended to use it in production. We are releasing it
@@ -169,6 +202,7 @@ Finally, the datasource proxy, the native authorization, the plugin extraction, 
 all been made faster.
 
 ### Core & UI
+
 - [SECURITY] Prevent path transversal attack when using project query parameter (#4485)
 - [SECURITY] Missing secret read permission when creating an embedded datasource in dashboard (#4487)
 - [SECURITY] Validate the value used in `metadata.name` (#4488)
