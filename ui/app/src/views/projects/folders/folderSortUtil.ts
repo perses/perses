@@ -13,6 +13,8 @@
 
 import type { FolderItem } from '@perses-dev/client';
 
+import { compareNaturally } from '../../../utils/sortUtils';
+
 export const compareFolderItems = (
   a: FolderItem,
   b: FolderItem,
@@ -25,5 +27,5 @@ export const compareFolderItems = (
   const getName = (item: FolderItem): string =>
     item.kind === 'Folder' ? item.name : dashboardNames?.get(item.name) || item.name;
 
-  return getName(a).localeCompare(getName(b));
+  return compareNaturally(getName(a), getName(b));
 };

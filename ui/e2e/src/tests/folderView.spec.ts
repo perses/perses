@@ -127,10 +127,10 @@ test.describe('Folder View', () => {
       });
     });
 
-    await page.goto(`${ROOT_URL}/Team%2040`);
+    await page.goto(`${ROOT_URL}/Team%2035`);
 
     const tree = page.getByRole('navigation', { name: 'Folders' });
-    const selected = tree.getByRole('link', { name: 'Team 40', exact: true });
+    const selected = tree.getByRole('link', { name: 'Team 35', exact: true });
 
     await expect(selected).toHaveAttribute('aria-current', 'page');
     await expect(selected).toBeInViewport();
