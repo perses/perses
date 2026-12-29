@@ -12,9 +12,7 @@
 // limitations under the License.
 
 import { AppBar, Box, Button, Divider, Toolbar } from '@mui/material';
-import Cog from 'mdi-material-ui/Cog';
-import Compass from 'mdi-material-ui/Compass';
-import ShieldStar from 'mdi-material-ui/ShieldStar';
+import { Cog, Compass, ShieldStar } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import React, { useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';

@@ -13,8 +13,7 @@
 
 import type { ProjectResource } from '@perses-dev/client';
 import { getResourceDisplayName } from '@perses-dev/components';
-import Archive from 'mdi-material-ui/Archive';
-import ViewDashboardIcon from 'mdi-material-ui/ViewDashboard';
+import { Archive, ViewDashboard as ViewDashboardIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 
 import type { BreadcrumbVariant } from './breadcrumbs';

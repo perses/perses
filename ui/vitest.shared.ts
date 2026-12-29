@@ -26,6 +26,12 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: [resolve(uiRoot, './vitest.setup.ts')],
+    deps: {
+      // Pre-bundle the icon barrel once instead of transforming its thousands of files for every test file.
+      optimizer: {
+        client: { enabled: true, include: ['mdi-material-ui'] },
+      },
+    },
     server: {
       deps: {
         // Shared packages now ship ESM with extensionless imports into CommonJS dependencies.

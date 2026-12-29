@@ -14,10 +14,7 @@
 import { Box, CircularProgress, Divider, IconButton, Stack } from '@mui/material';
 import { ErrorAlert, ErrorBoundary } from '@perses-dev/components';
 import { intlFormatDistance } from 'date-fns';
-import Archive from 'mdi-material-ui/Archive';
-import Close from 'mdi-material-ui/Close';
-import HistoryIcon from 'mdi-material-ui/History';
-import ViewDashboardOutline from 'mdi-material-ui/ViewDashboardOutline';
+import { Archive, Close, History as HistoryIcon, ViewDashboardOutline } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useMemo } from 'react';
 

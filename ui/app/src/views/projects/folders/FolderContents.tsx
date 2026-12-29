@@ -13,9 +13,11 @@
 
 import { Link, List, ListItem, ListItemButton, Paper, Stack, Typography } from '@mui/material';
 import type { FolderItem } from '@perses-dev/client';
-import FolderOpenIcon from 'mdi-material-ui/FolderOpen';
-import FolderOutlineIcon from 'mdi-material-ui/FolderOutline';
-import DashboardOutlineIcon from 'mdi-material-ui/ViewDashboardOutline';
+import {
+  FolderOpen as FolderOpenIcon,
+  FolderOutline as FolderOutlineIcon,
+  ViewDashboardOutline as DashboardOutlineIcon,
+} from 'mdi-material-ui';
 import { useMemo } from 'react';
 import type { ReactElement } from 'react';
 import { Link as RouterLink } from 'react-router-dom';

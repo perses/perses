@@ -12,7 +12,7 @@
 // limitations under the License.
 
 import { getResourceDisplayName } from '@perses-dev/components';
-import ArchiveIcon from 'mdi-material-ui/Archive';
+import { Archive as ArchiveIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 
 import { LinkCrumb, StackCrumb, TitleCrumb } from '../../../components/breadcrumbs/breadcrumbs';

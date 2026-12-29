@@ -20,7 +20,7 @@ import {
   SHORTCUT_CATEGORY_ORDER,
   SHOW_SHORTCUTS_EVENT,
 } from '@perses-dev/dashboards';
-import Close from 'mdi-material-ui/Close';
+import { Close } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 

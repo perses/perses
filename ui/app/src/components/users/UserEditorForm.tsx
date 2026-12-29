@@ -17,9 +17,7 @@ import type { Action, UserEditorSchemaType, UserResource } from '@perses-dev/cli
 import { userSchema } from '@perses-dev/client';
 import { DiscardChangesConfirmationDialog, FormActions, getSubmitText, getTitleAction } from '@perses-dev/components';
 import type { FormEditorHandle } from '@perses-dev/components';
-import DeleteIcon from 'mdi-material-ui/DeleteOutline';
-import MinusIcon from 'mdi-material-ui/Minus';
-import PlusIcon from 'mdi-material-ui/Plus';
+import { DeleteOutline as DeleteIcon, Minus as MinusIcon, Plus as PlusIcon } from 'mdi-material-ui';
 import type { ForwardedRef, ReactElement } from 'react';
 import { forwardRef, Fragment, useImperativeHandle, useMemo, useState } from 'react';
 import type { Control, SubmitHandler } from 'react-hook-form';

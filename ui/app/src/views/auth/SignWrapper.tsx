@@ -13,7 +13,7 @@
 
 import type { Theme } from '@mui/material';
 import { alpha, Box, Divider, Stack, useTheme } from '@mui/material';
-import Bitbucket from 'mdi-material-ui/Bitbucket';
+import { Bitbucket } from 'mdi-material-ui';
 import type { ReactElement, ReactNode } from 'react';
 import { useMemo, useState } from 'react';
 import * as React from 'react';

@@ -14,7 +14,7 @@
 import { Alert, Autocomplete, Button, Stack, TextField, Typography } from '@mui/material';
 import type { DashboardResource } from '@perses-dev/client';
 import { useSnackbar } from '@perses-dev/components';
-import Import from 'mdi-material-ui/Import';
+import { Import } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';

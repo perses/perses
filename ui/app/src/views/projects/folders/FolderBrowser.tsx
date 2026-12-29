@@ -14,8 +14,7 @@
 import { Box, Button, Collapse, Stack, useTheme } from '@mui/material';
 import type { FolderResource } from '@perses-dev/client';
 import { getResourceDisplayName } from '@perses-dev/components';
-import ChevronDownIcon from 'mdi-material-ui/ChevronDown';
-import ChevronRightIcon from 'mdi-material-ui/ChevronRight';
+import { ChevronDown as ChevronDownIcon, ChevronRight as ChevronRightIcon } from 'mdi-material-ui';
 import { useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 

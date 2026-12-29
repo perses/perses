@@ -13,9 +13,7 @@
 
 import { Box, CircularProgress, Divider, Stack, Typography } from '@mui/material';
 import { intlFormatDistance } from 'date-fns';
-import Archive from 'mdi-material-ui/Archive';
-import StarFourPointsOutline from 'mdi-material-ui/StarFourPointsOutline';
-import ViewDashboardOutline from 'mdi-material-ui/ViewDashboardOutline';
+import { Archive, StarFourPointsOutline, ViewDashboardOutline } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useMemo } from 'react';
 

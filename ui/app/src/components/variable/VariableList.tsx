@@ -16,10 +16,12 @@ import type { GridColDef, GridRowParams } from '@mui/x-data-grid';
 import type { Action, VariableType } from '@perses-dev/client';
 import { getVariableProject } from '@perses-dev/client';
 import { getResourceDisplayName, useSnackbar } from '@perses-dev/components';
-import Clipboard from 'mdi-material-ui/ClipboardOutline';
-import ContentCopyIcon from 'mdi-material-ui/ContentCopy';
-import DeleteIcon from 'mdi-material-ui/DeleteOutline';
-import PencilIcon from 'mdi-material-ui/Pencil';
+import {
+  ClipboardOutline as Clipboard,
+  ContentCopy as ContentCopyIcon,
+  DeleteOutline as DeleteIcon,
+  Pencil as PencilIcon,
+} from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useCallback, useMemo, useState } from 'react';
 

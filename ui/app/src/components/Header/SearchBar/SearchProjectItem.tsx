@@ -14,8 +14,7 @@
 import { Stack } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material';
 import type { ProjectResource } from '@perses-dev/client';
-import DatabaseIcon from 'mdi-material-ui/Database';
-import DashboardIcon from 'mdi-material-ui/ViewDashboard';
+import { Database as DatabaseIcon, ViewDashboard as DashboardIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 

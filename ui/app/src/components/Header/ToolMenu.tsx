@@ -12,10 +12,7 @@
 // limitations under the License.
 
 import { Box, IconButton, ListItemIcon, Menu as MUIMenu, MenuItem, Typography } from '@mui/material';
-import Cog from 'mdi-material-ui/Cog';
-import Compass from 'mdi-material-ui/Compass';
-import Menu from 'mdi-material-ui/Menu';
-import ShieldStar from 'mdi-material-ui/ShieldStar';
+import { Cog, Compass, Menu, ShieldStar } from 'mdi-material-ui';
 import type { MouseEvent, ReactElement } from 'react';
 import React, { useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';

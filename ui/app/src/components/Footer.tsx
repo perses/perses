@@ -14,7 +14,7 @@
 import type { Theme } from '@mui/material';
 import { Box, CircularProgress, Link } from '@mui/material';
 import type { SxProps } from '@mui/system/styleFunctionSx/styleFunctionSx';
-import Github from 'mdi-material-ui/Github';
+import { Github } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 
 import { useHealth } from '../model/health-client';

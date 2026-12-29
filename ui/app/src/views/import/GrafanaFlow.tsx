@@ -23,8 +23,7 @@ import {
   Checkbox,
 } from '@mui/material';
 import { JSONEditor, useSnackbar } from '@perses-dev/components';
-import AutoFix from 'mdi-material-ui/AutoFix';
-import Import from 'mdi-material-ui/Import';
+import { AutoFix, Import } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';

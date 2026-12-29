@@ -20,12 +20,14 @@ import type {
   GlobalVariableResource,
 } from '@perses-dev/client';
 import { getResourceDisplayName, getResourceExtendedDisplayName, useSnackbar } from '@perses-dev/components';
-import AccountIcon from 'mdi-material-ui/Account';
-import CodeJsonIcon from 'mdi-material-ui/CodeJson';
-import DatabaseIcon from 'mdi-material-ui/Database';
-import KeyIcon from 'mdi-material-ui/Key';
-import ShieldIcon from 'mdi-material-ui/Shield';
-import ShieldAccountIcon from 'mdi-material-ui/ShieldAccount';
+import {
+  Account as AccountIcon,
+  CodeJson as CodeJsonIcon,
+  Database as DatabaseIcon,
+  Key as KeyIcon,
+  Shield as ShieldIcon,
+  ShieldAccount as ShieldAccountIcon,
+} from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useCallback, useMemo, useState } from 'react';
 

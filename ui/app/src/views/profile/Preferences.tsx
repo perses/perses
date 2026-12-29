@@ -13,7 +13,7 @@
 
 import { Box, Button, FormControl, InputLabel, Stack } from '@mui/material';
 import { TimeZoneSelector, useSnackbar } from '@perses-dev/components';
-import PreferenceIcon from 'mdi-material-ui/MapClock';
+import { MapClock as PreferenceIcon } from 'mdi-material-ui';
 import type { FormEventHandler, ReactElement } from 'react';
 import { useCallback, useState } from 'react';
 

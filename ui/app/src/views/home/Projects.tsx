@@ -25,9 +25,7 @@ import {
   useTheme,
 } from '@mui/material';
 import { ErrorAlert, ErrorBoundary, getResourceDisplayName } from '@perses-dev/components';
-import Archive from 'mdi-material-ui/Archive';
-import ChevronRight from 'mdi-material-ui/ChevronRight';
-import Magnify from 'mdi-material-ui/Magnify';
+import { Archive, ChevronRight, Magnify } from 'mdi-material-ui';
 import type { ChangeEvent, ReactElement } from 'react';
 import { useCallback, useMemo, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
