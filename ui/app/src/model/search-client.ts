@@ -22,6 +22,8 @@ import buildURL from './url-builder';
 export interface SearchProjectResource {
   metadata: ProjectMetadata;
   displayName: string;
+  // Set by a tag search. Text search leaves this unset.
+  variables?: string[];
 }
 
 export function useSearchDashboards(
@@ -35,13 +37,30 @@ export function useSearchDashboards(
   });
 }
 
-function searchDashboards(project?: string, searchQuery?: string): Promise<SearchProjectResource[]> {
+export function searchDashboards(project?: string, searchQuery?: string): Promise<SearchProjectResource[]> {
   const queryParams = new URLSearchParams();
   if (searchQuery) {
     queryParams.set('query', searchQuery);
   }
   if (project) {
     queryParams.set('project', project);
+  }
+  const url = buildURL({ resource: 'search/dashboards', queryParams: queryParams });
+  return fetchJson<SearchProjectResource[]>(url, {
+    method: HTTPMethodGET,
+    headers: HTTPHeader,
+  });
+}
+
+// Tag search repeats `tag`. An empty project searches every project. Callers skip an empty tag list:
+// that request is the unfiltered search.
+export function searchDashboardsByTags(project: string | undefined, tags: string[]): Promise<SearchProjectResource[]> {
+  const queryParams = new URLSearchParams();
+  if (project) {
+    queryParams.set('project', project);
+  }
+  for (const tag of tags) {
+    queryParams.append('tag', tag);
   }
   const url = buildURL({ resource: 'search/dashboards', queryParams: queryParams });
   return fetchJson<SearchProjectResource[]>(url, {
