@@ -17,15 +17,22 @@ import { keepPreviousData, QueryClient, QueryClientProvider } from '@tanstack/re
 import type { ReactElement } from 'react';
 import { lazy, Suspense } from 'react';
 import { CookiesProvider } from 'react-cookie';
-import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } from 'react-router-dom';
+import {
+  createBrowserRouter,
+  Navigate,
+  Outlet,
+  RouterProvider,
+  ScrollRestoration,
+  useLocation,
+} from 'react-router-dom';
 import { QueryParamProvider } from 'use-query-params';
-import { ReactRouter6Adapter } from 'use-query-params/adapters/react-router-6';
 
 // Default route is eagerly loaded
 import App from './App';
 import type { PageTitleHandle } from './components/PageTitle';
 import { PageTitle } from './components/PageTitle';
 import { PersesLoader } from './components/PersesLoader';
+import { QueryParamAdapter } from './components/QueryParamAdapter';
 import { PERSES_APP_CONFIG } from './config';
 import { AuthorizationProvider } from './context/Authorization';
 import {
@@ -86,6 +93,7 @@ function AppProviders(): ReactElement {
   return (
     <CookiesProvider>
       <PageTitle />
+      <ScrollRestoration />
       <QueryClientProvider client={queryClient}>
         <HotkeysProvider
           defaultOptions={{
@@ -95,7 +103,7 @@ function AppProviders(): ReactElement {
         >
           <DarkModeContextProvider>
             <ConfigContextProvider>
-              <QueryParamProvider adapter={ReactRouter6Adapter}>
+              <QueryParamProvider adapter={QueryParamAdapter}>
                 <NavHistoryProvider>
                   <SnackbarProvider anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
                     <AuthorizationProvider>
