@@ -15,7 +15,7 @@ Calculation is defined as:
 The format spec is defined as:
 
 ```yaml
-<anyOf = Time format | Percent format | Decimal format | Bytes format | Throughput format | Currency Format>
+<anyOf = Time format | Percent format | Decimal format | Bytes format | Throughput format | Currency format | Temperature format | Electricity format | Frequency format>
 ```
 
 ### Time format
@@ -69,6 +69,29 @@ shortValues: <boolean> | default = false # Optional
 ```yaml
 unit: < enum = "aud" | "cad" | "chf" | "cny" | "eur" | "gbp" | "hkd" | "inr" | "jpy" | "krw" | "nok" | "nzd" | "usd" | "sek" | "sgd" >
 decimalPlaces: <int> # Optional
+```
+
+### Temperature format
+
+```yaml
+unit: <enum = "celsius" | "fahrenheit">
+decimalPlaces: <number> # Optional
+```
+
+### Electricity format
+
+```yaml
+unit: <enum = "watts" | "volt-amperes-reactive" | "volt-amperes" | "watt-hours" | "volt-ampere-reactive-hours" | "volt-ampere-hours" | "ampere-hours" | "ohms" | "volts" | "amperes">
+decimalPlaces: <number> # Optional
+shortValues: <boolean> | default = false # Optional
+```
+
+### Frequency format
+
+```yaml
+unit: <enum = "hertz">
+decimalPlaces: <number> # Optional
+shortValues: <boolean> | default = false # Optional
 ```
 
 ## Legend specification

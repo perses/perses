@@ -25,6 +25,8 @@ type (
 	CurrencyUnit    string
 	BytesUnit       string
 	TemperatureUnit string
+	ElectricityUnit string
+	FrequencyUnit   string
 	DateUnit        string
 )
 
@@ -89,6 +91,18 @@ const (
 	RelativeTimeUnit       DateUnit        = "relative-time"
 	UnixTimestampUnit      DateUnit        = "unix-timestamp"
 	UnixTimestampMsUnit    DateUnit        = "unix-timestamp-ms"
+
+	WattsUnit                   ElectricityUnit = "watts"
+	VoltAmperesReactiveUnit     ElectricityUnit = "volt-amperes-reactive"
+	VoltAmperesUnit             ElectricityUnit = "volt-amperes"
+	WattHoursUnit               ElectricityUnit = "watt-hours"
+	VoltAmpereReactiveHoursUnit ElectricityUnit = "volt-ampere-reactive-hours"
+	VoltAmpereHoursUnit         ElectricityUnit = "volt-ampere-hours"
+	AmpereHoursUnit             ElectricityUnit = "ampere-hours"
+	OhmsUnit                    ElectricityUnit = "ohms"
+	VoltsUnit                   ElectricityUnit = "volts"
+	AmperesUnit                 ElectricityUnit = "amperes"
+	HertzUnit                   FrequencyUnit   = "hertz"
 )
 
 type Format struct {
@@ -139,6 +153,10 @@ func (f *Format) validate() error {
 		string(HongKongDollarUnit), string(IndianRupeeUniit), string(YenUnit), string(SouthKoreanWonUnit),
 		string(NorwegianKroneUnit), string(NewZealandDollarUnit), string(SwedishKronaDollarUnit), string(SingaporeDollarUnit), string(USDollarUnit),
 		string(CelsiusUnit), string(FahrenheitUnit),
+		string(WattsUnit), string(VoltAmperesReactiveUnit), string(VoltAmperesUnit),
+		string(WattHoursUnit), string(VoltAmpereReactiveHoursUnit), string(VoltAmpereHoursUnit),
+		string(AmpereHoursUnit), string(OhmsUnit), string(VoltsUnit),
+		string(AmperesUnit), string(HertzUnit),
 		string(DatetimeISOUnit), string(DatetimeUSUnit), string(DatetimeLocalUnit), string(DateISOUnit), string(DateUSUnit), string(DateLocalUnit),
 		string(TimeLocalUnit), string(TimeISOUnit), string(TimeUSUnit), string(RelativeTimeUnit), string(UnixTimestampUnit), string(UnixTimestampMsUnit):
 		return nil
