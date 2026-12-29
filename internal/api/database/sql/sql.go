@@ -201,6 +201,9 @@ func (d *DAO) GetLatestUpdateTime(kinds []modelV1.Kind) (*string, error) {
 		}
 		return timestamp, nil
 	}
+	if err := r.Err(); err != nil {
+		return nil, err
+	}
 	return nil, fmt.Errorf("failed to retrieve last update time for tables: %v", kinds)
 }
 
@@ -272,6 +275,9 @@ func (d *DAO) Get(kind modelV1.Kind, metadata modelAPI.Metadata, entity modelAPI
 		}
 		return json.Unmarshal([]byte(rowJSONDoc), entity)
 	}
+	if err := query.Err(); err != nil {
+		return err
+	}
 	return &databaseModel.Error{Key: id, Code: databaseModel.ErrorCodeNotFound}
 }
 
@@ -294,7 +300,7 @@ func (d *DAO) StreamRaw(query databaseModel.Query, ch chan<- json.RawMessage) er
 		}
 		ch <- []byte(rowJSONDoc)
 	}
-	return nil
+	return rows.Err()
 }
 
 func (d *DAO) RawQuery(query databaseModel.Query) ([]json.RawMessage, error) {
@@ -361,6 +367,9 @@ func (d *DAO) Query(query databaseModel.Query, slice any) error {
 		} else {
 			sliceElem.Set(reflect.Append(sliceElem, value))
 		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
 	}
 	if sliceElem.Len() == 0 {
 		// in case the result is empty, let's initialize the slice just to avoid returning a nil slice
@@ -441,7 +450,11 @@ func (d *DAO) exists(kind modelV1.Kind, metadata modelAPI.Metadata) (string, boo
 		return "", false, queryErr
 	}
 	defer query.Close() //nolint:errcheck
-	return id, query.Next(), nil
+	found := query.Next()
+	if err := query.Err(); err != nil {
+		return "", false, err
+	}
+	return id, found, nil
 }
 
 func (d *DAO) get(kind modelV1.Kind, metadata modelAPI.Metadata) (string, *sql.Rows, error) {
