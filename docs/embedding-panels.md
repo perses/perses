@@ -4,7 +4,7 @@ This little documentation aims to provide you the minimum code needed to have a 
 application.
 
 !!! info
-We are working actively on reducing this amount of required dependencies/providers working on some default values or opt-in/opt-out mechanisms.
+    We are working actively on reducing this amount of required dependencies/providers working on some default values or opt-in/opt-out mechanisms.
 
 ## Getting started (npm example)
 
@@ -29,9 +29,9 @@ Complete, buildable examples are available for [React 18](https://github.com/per
 and [React 19](https://github.com/perses/perses/tree/main/examples/embedded-react19).
 
 !!! note
-The Perses packages are published as ES modules and default-import some CommonJS dependencies (e.g. `mdi-material-ui`
-icons). With Rspack or webpack, treat dependencies as `javascript/auto` modules so these imports resolve correctly,
-as done in the `rsbuild.config.ts` of the examples above.
+    The Perses packages are published as ES modules and default-import some CommonJS dependencies (e.g. `mdi-material-ui`
+    icons). With Rspack or webpack, treat dependencies as `javascript/auto` modules so these imports resolve correctly,
+    as done in the `rsbuild.config.ts` of the examples above.
 
 ### React Compiler
 
