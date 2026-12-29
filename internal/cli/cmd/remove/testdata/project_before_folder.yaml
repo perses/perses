@@ -1,0 +1,10 @@
+kind: Project
+metadata:
+  name: perses
+---
+kind: Folder
+metadata:
+  name: zz
+  project: perses
+spec:
+  items: []

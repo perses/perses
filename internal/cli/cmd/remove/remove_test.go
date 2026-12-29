@@ -88,6 +88,15 @@ object "Project" "perses" has been deleted
 `,
 		},
 		{
+			Title:           "delete the resources of a project before the project",
+			Args:            []string{"-f", "testdata/project_before_folder.yaml"},
+			APIClient:       fakeapi.New(),
+			IsErrorExpected: false,
+			ExpectedMessage: `object "Folder" "zz" has been deleted in the project "perses"
+object "Project" "perses" has been deleted
+`,
+		},
+		{
 			Title:           "file and directory are mutually exclusive",
 			Args:            []string{"-f", "../../test/sample_resources/single_resource.json", "-d", "testdata/resources"},
 			IsErrorExpected: true,
