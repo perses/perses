@@ -13,7 +13,7 @@
 
 import { Box, Chip, Stack } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material';
-import StarIcon from 'mdi-material-ui/StarFourPoints';
+import { StarFourPoints as StarIcon } from 'mdi-material-ui';
 import { useMemo } from 'react';
 import type { ReactElement } from 'react';
 import { Link as RouterLink } from 'react-router-dom';

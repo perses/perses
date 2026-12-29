@@ -12,11 +12,13 @@
 // limitations under the License.
 
 import { Box, IconButton, Link } from '@mui/material';
-import ChevronDownIcon from 'mdi-material-ui/ChevronDown';
-import ChevronRightIcon from 'mdi-material-ui/ChevronRight';
-import FolderOpenOutlineIcon from 'mdi-material-ui/FolderOpenOutline';
-import FolderOutlineIcon from 'mdi-material-ui/FolderOutline';
-import ViewDashboardOutlineIcon from 'mdi-material-ui/ViewDashboardOutline';
+import {
+  ChevronDown as ChevronDownIcon,
+  ChevronRight as ChevronRightIcon,
+  FolderOpenOutline as FolderOpenOutlineIcon,
+  FolderOutline as FolderOutlineIcon,
+  ViewDashboardOutline as ViewDashboardOutlineIcon,
+} from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 

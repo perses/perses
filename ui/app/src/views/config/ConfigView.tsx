@@ -13,8 +13,7 @@
 
 import { Stack, Box } from '@mui/material';
 import { JSONEditor } from '@perses-dev/components';
-import Cog from 'mdi-material-ui/Cog';
-import Puzzle from 'mdi-material-ui/Puzzle';
+import { Cog, Puzzle } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useState } from 'react';
 

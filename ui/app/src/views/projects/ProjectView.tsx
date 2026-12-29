@@ -14,8 +14,7 @@
 import { Box, Stack, CircularProgress } from '@mui/material';
 import type { ProjectResource } from '@perses-dev/client';
 import { getResourceDisplayName, useSnackbar } from '@perses-dev/components';
-import DeleteOutline from 'mdi-material-ui/DeleteOutline';
-import PencilIcon from 'mdi-material-ui/Pencil';
+import { DeleteOutline, Pencil as PencilIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';

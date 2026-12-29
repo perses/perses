@@ -12,7 +12,7 @@
 // limitations under the License.
 
 import { Button, ButtonGroup, ClickAwayListener, Grow, MenuList, Paper, Popper } from '@mui/material';
-import MenuDown from 'mdi-material-ui/MenuDown';
+import { MenuDown } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useState } from 'react';
 

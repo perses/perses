@@ -14,7 +14,7 @@
 import type { BreadcrumbsProps as MUIBreadcrumbsProps } from '@mui/material';
 import { Breadcrumbs as MUIBreadcrumbs, Link, styled, Stack, Typography } from '@mui/material';
 import type { SxProps, SystemStyleObject, Theme } from '@mui/system';
-import ChevronRight from 'mdi-material-ui/ChevronRight';
+import { ChevronRight } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 

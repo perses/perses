@@ -14,9 +14,11 @@
 import { Box, Stack, Typography, IconButton, ListItemButton } from '@mui/material';
 import type { FolderItem, FolderResource } from '@perses-dev/client';
 import { getResourceDisplayName } from '@perses-dev/components';
-import ChevronDownIcon from 'mdi-material-ui/ChevronDown';
-import ChevronRightIcon from 'mdi-material-ui/ChevronRight';
-import FolderOutlineIcon from 'mdi-material-ui/FolderOutline';
+import {
+  ChevronDown as ChevronDownIcon,
+  ChevronRight as ChevronRightIcon,
+  FolderOutline as FolderOutlineIcon,
+} from 'mdi-material-ui';
 import type { ReactElement, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 

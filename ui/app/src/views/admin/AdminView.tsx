@@ -12,7 +12,7 @@
 // limitations under the License.
 
 import { Stack } from '@mui/material';
-import ShieldStar from 'mdi-material-ui/ShieldStar';
+import { ShieldStar } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useParams } from 'react-router-dom';
 

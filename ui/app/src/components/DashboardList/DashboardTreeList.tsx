@@ -15,10 +15,12 @@ import { Box, CircularProgress, Stack } from '@mui/material';
 import type { FolderResource } from '@perses-dev/client';
 import type { TableColumnConfig } from '@perses-dev/components';
 import { Table } from '@perses-dev/components';
-import ContentCopyIcon from 'mdi-material-ui/ContentCopy';
-import DeleteIcon from 'mdi-material-ui/DeleteOutline';
-import AddFolderOutlineIcon from 'mdi-material-ui/FolderPlusOutline';
-import PencilIcon from 'mdi-material-ui/Pencil';
+import {
+  ContentCopy as ContentCopyIcon,
+  DeleteOutline as DeleteIcon,
+  FolderPlusOutline as AddFolderOutlineIcon,
+  Pencil as PencilIcon,
+} from 'mdi-material-ui';
 import type { ReactElement, ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 

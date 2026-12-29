@@ -68,8 +68,8 @@
       {
         "patterns": [
           {
-            "group": ["mdi-material-ui", "!mdi-material-ui/"],
-            "message": "Please use the default import from the icon file directly rather than using a named import.\n\nGood:\nimport IconName from 'mdi-material-ui/IconName';\n\nBad:\nimport { IconName } from 'mdi-material-ui';"
+            "group": ["mdi-material-ui/**"],
+            "message": "Please use a named import from the mdi-material-ui package root. Default-importing the CommonJS icon files breaks strict ESM consumers (e.g. esbuild, Vite, Angular).\n\nGood:\nimport { IconName } from 'mdi-material-ui';\n\nBad:\nimport IconName from 'mdi-material-ui/IconName';"
           }
         ]
       }

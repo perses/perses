@@ -14,8 +14,7 @@
 import { Button, Container, Divider, Stack, Typography } from '@mui/material';
 import type { DashboardResource } from '@perses-dev/client';
 import { JSONEditor } from '@perses-dev/components';
-import AutoFix from 'mdi-material-ui/AutoFix';
-import Upload from 'mdi-material-ui/Upload';
+import { AutoFix, Upload } from 'mdi-material-ui';
 import type { ChangeEvent, ReactElement } from 'react';
 import { useState } from 'react';
 import { StringParam, useQueryParam } from 'use-query-params';

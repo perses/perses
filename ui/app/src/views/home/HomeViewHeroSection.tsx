@@ -14,9 +14,11 @@
 import { Box, Button, Chip, Stack, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import type { ProjectResource } from '@perses-dev/client';
-import PlusIcon from 'mdi-material-ui/Plus';
-import UploadIcon from 'mdi-material-ui/Upload';
-import ViewDashboardOutlineIcon from 'mdi-material-ui/ViewDashboardOutline';
+import {
+  Plus as PlusIcon,
+  Upload as UploadIcon,
+  ViewDashboardOutline as ViewDashboardOutlineIcon,
+} from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 

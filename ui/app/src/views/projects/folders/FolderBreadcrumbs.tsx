@@ -12,7 +12,7 @@
 // limitations under the License.
 
 import type { FolderItem } from '@perses-dev/client';
-import FolderOutlinedIcon from 'mdi-material-ui/FolderOutline';
+import { FolderOutline as FolderOutlinedIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 
 import {

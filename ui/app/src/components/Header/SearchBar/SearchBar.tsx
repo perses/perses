@@ -15,9 +15,7 @@ import { Box, Button, Chip, InputAdornment, Modal, Paper, Stack, TextField, Typo
 import type { SxProps, Theme } from '@mui/material';
 import IconButton from '@mui/material/IconButton';
 import { formatForDisplay, OPEN_SEARCH_EVENT } from '@perses-dev/dashboards';
-import Close from 'mdi-material-ui/Close';
-import EmoticonSadOutline from 'mdi-material-ui/EmoticonSadOutline';
-import Magnify from 'mdi-material-ui/Magnify';
+import { Close, EmoticonSadOutline, Magnify } from 'mdi-material-ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, MouseEvent, ReactElement } from 'react';
 

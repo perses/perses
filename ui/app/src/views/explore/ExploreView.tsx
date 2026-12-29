@@ -17,9 +17,7 @@ import { ErrorAlert, ErrorBoundary, getResourceDisplayName } from '@perses-dev/c
 import type { ExternalVariableDefinition } from '@perses-dev/dashboards';
 import { ViewExplore } from '@perses-dev/explore';
 import { PluginRegistry } from '@perses-dev/plugin-system';
-import Archive from 'mdi-material-ui/Archive';
-import ChevronDown from 'mdi-material-ui/ChevronDown';
-import Compass from 'mdi-material-ui/Compass';
+import { Archive, ChevronDown, Compass } from 'mdi-material-ui';
 import type { ReactElement, MouseEvent } from 'react';
 import React, { useMemo, useState } from 'react';
 import { StringParam, useQueryParam } from 'use-query-params';

@@ -13,11 +13,13 @@
 
 import { Chip, Stack, Tooltip, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material';
-import ProjectIcon from 'mdi-material-ui/Archive';
-import CheckIcon from 'mdi-material-ui/Check';
-import DatabaseIcon from 'mdi-material-ui/Database';
-import FilterIcon from 'mdi-material-ui/Filter';
-import DashboardIcon from 'mdi-material-ui/ViewDashboard';
+import {
+  Archive as ProjectIcon,
+  Check as CheckIcon,
+  Database as DatabaseIcon,
+  Filter as FilterIcon,
+  ViewDashboard as DashboardIcon,
+} from 'mdi-material-ui';
 import { useCallback, useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 

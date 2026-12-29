@@ -18,9 +18,7 @@ import TableCell from '@mui/material/TableCell';
 import TableContainer from '@mui/material/TableContainer';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
-import Archive from 'mdi-material-ui/Archive';
-import ChevronDownIcon from 'mdi-material-ui/ChevronDown';
-import ShieldAccount from 'mdi-material-ui/ShieldAccount';
+import { Archive, ChevronDown as ChevronDownIcon, ShieldAccount } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import { useMemo, useState } from 'react';
 

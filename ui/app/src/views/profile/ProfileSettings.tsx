@@ -12,8 +12,7 @@
 // limitations under the License.
 
 import { Box, List, ListItemButton, ListItemIcon, ListItemText, Typography } from '@mui/material';
-import PreferenceIcon from 'mdi-material-ui/MapClock';
-import ShieldAccountIcon from 'mdi-material-ui/ShieldAccount';
+import { MapClock as PreferenceIcon, ShieldAccount as ShieldAccountIcon } from 'mdi-material-ui';
 import type { ReactElement } from 'react';
 import React from 'react';
 

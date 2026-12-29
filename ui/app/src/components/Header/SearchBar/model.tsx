@@ -13,9 +13,7 @@
 
 import type { KVSearchResult, MatchingInterval, MatchingResult } from '@nexucis/kvsearch';
 import type { DashboardResource, Resource, StatusError } from '@perses-dev/client';
-import ArchiveIcon from 'mdi-material-ui/Archive';
-import DatabaseIcon from 'mdi-material-ui/Database';
-import DashboardIcon from 'mdi-material-ui/ViewDashboard';
+import { Archive as ArchiveIcon, Database as DatabaseIcon, ViewDashboard as DashboardIcon } from 'mdi-material-ui';
 import type { ReactNode } from 'react';
 
 export type ResourceType = 'dashboards' | 'projects' | 'globalDatasources' | 'datasources';
