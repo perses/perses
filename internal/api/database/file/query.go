@@ -60,6 +60,10 @@ func (d *DAO) generateProjectResourceQuery(kind v1.Kind, project string) (string
 	if err := common.ValidateID(project); err != nil {
 		return "", &databaseModel.Error{Key: project, Code: databaseModel.ErrorBadRequest}
 	}
+	if !d.CaseSensitive {
+		// Only the project is changed to lowercase. The database folder comes from the config and must be used as is.
+		project = strings.ToLower(project)
+	}
 	return filepath.Join(d.Folder, v1.PluralKindMap[kind], project), nil
 }
 
@@ -121,7 +125,6 @@ func (d *DAO) buildQuery(query databaseModel.Query) (pathFolder string, prefix s
 		return "", "", false, err
 	}
 	if !d.CaseSensitive {
-		pathFolder = strings.ToLower(pathFolder)
 		prefix = strings.ToLower(prefix)
 	}
 

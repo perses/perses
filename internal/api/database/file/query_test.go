@@ -96,3 +96,20 @@ func TestBuildQuery(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildQueryKeepsDatabaseFolderCase(t *testing.T) {
+	folder := filepath.Join(t.TempDir(), "Perses")
+	query := &dashboard.Query{NamePrefix: "Meta", Project: "MyProject"}
+
+	d := &DAO{Folder: folder}
+	result, prefix, _, err := d.buildQuery(query)
+	assert.NoError(t, err)
+	assert.Equal(t, filepath.Join(folder, "dashboards", "myproject"), result)
+	assert.Equal(t, "meta", prefix)
+
+	d = &DAO{Folder: folder, CaseSensitive: true}
+	result, prefix, _, err = d.buildQuery(query)
+	assert.NoError(t, err)
+	assert.Equal(t, filepath.Join(folder, "dashboards", "MyProject"), result)
+	assert.Equal(t, "Meta", prefix)
+}
