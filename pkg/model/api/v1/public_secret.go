@@ -24,6 +24,8 @@ type PublicSecretSpec struct {
 	Authorization *secret.PublicAuthorization `json:"authorization,omitempty" yaml:"authorization,omitempty"`
 	// The Oauth configuration for the targets.
 	OAuth *secret.PublicOAuth `json:"oauth,omitempty" yaml:"oauth,omitempty"`
+	// SigV4 configuration to sign the requests sent to the targets with AWS Signature Version 4.
+	SigV4 *secret.PublicSigV4 `json:"sigv4,omitempty" yaml:"sigv4,omitempty"`
 	// TLSConfig to use to connect to the targets.
 	TLSConfig *secret.PublicTLSConfig `json:"tlsConfig,omitempty" yaml:"tlsConfig,omitempty"`
 }
@@ -33,6 +35,7 @@ func NewPublicSecretSpec(s SecretSpec) PublicSecretSpec {
 		BasicAuth:     secret.NewPublicBasicAuth(s.BasicAuth),
 		Authorization: secret.NewPublicAuthorization(s.Authorization),
 		OAuth:         secret.NewPublicOAuth(s.OAuth),
+		SigV4:         secret.NewPublicSigV4(s.SigV4),
 		TLSConfig:     secret.NewPublicTLSConfig(s.TLSConfig),
 	}
 }

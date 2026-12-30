@@ -148,6 +148,31 @@ func TestEncryptDecryptSpec(t *testing.T) {
 	}
 }
 
+func TestEncryptDecryptSpec_SigV4(t *testing.T) {
+	for _, authenticated := range []bool{true, false} {
+		t.Run(authLabel(authenticated), func(t *testing.T) {
+			c := createTestCrypto(t, authenticated)
+			spec := &modelV1.SecretSpec{
+				SigV4: &secret.SigV4{
+					Region:      "us-east-1",
+					ServiceName: "monitoring",
+					AccessKey:   "AKID",
+					SecretKey:   "aws-secret",
+				},
+			}
+
+			require.NoError(t, c.Encrypt(spec))
+			assert.NotEqual(t, "aws-secret", spec.SigV4.SecretKey)
+			assert.Equal(t, "AKID", spec.SigV4.AccessKey)
+
+			needsReEncryption, err := c.Decrypt(spec)
+			require.NoError(t, err)
+			assert.False(t, needsReEncryption)
+			assert.Equal(t, "aws-secret", spec.SigV4.SecretKey)
+		})
+	}
+}
+
 func TestEncryptDecryptSpec_NilFields(t *testing.T) {
 	for _, authenticated := range []bool{true, false} {
 		t.Run(authLabel(authenticated), func(t *testing.T) {

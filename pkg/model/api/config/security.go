@@ -242,7 +242,7 @@ type Security struct {
 	ContentSecurityPolicy ContentSecurityPolicy `json:"content_security_policy" yaml:"content_security_policy"`
 	// SecretFileAllowedDirectories is the list of absolute directories from which the Secrets and GlobalSecrets
 	// are allowed to read files (basicAuth.passwordFile, authorization.credentialsFile, oauth.clientSecretFile,
-	// tlsConfig.caFile/certFile/keyFile).
+	// sigv4.secretKeyFile, tlsConfig.caFile/certFile/keyFile).
 	// When empty (default), any file reference in a Secret or a GlobalSecret is rejected.
 	// This prevents a user allowed to create a secret from exfiltrating arbitrary files from the server.
 	SecretFileAllowedDirectories []string `json:"secret_file_allowed_directories,omitempty" yaml:"secret_file_allowed_directories,omitempty"`
