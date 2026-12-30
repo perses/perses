@@ -17,12 +17,55 @@ import (
 	"testing"
 
 	"github.com/perses/perses/internal/cli/config"
+	"github.com/perses/perses/internal/cli/file"
 	cmdTest "github.com/perses/perses/internal/cli/test"
+	"github.com/perses/perses/pkg/client/api"
+	clientV1 "github.com/perses/perses/pkg/client/api/v1"
 	fakeapi "github.com/perses/perses/pkg/client/fake/api"
+	"github.com/perses/perses/pkg/client/perseshttp"
+	modelV1 "github.com/perses/perses/pkg/model/api/v1"
 )
+
+// sameDashboardClient is a fake API client whose dashboards are exactly the ones of the given file.
+type sameDashboardClient struct {
+	api.ClientInterface
+	file string
+}
+
+func (c *sameDashboardClient) V1() clientV1.ClientInterface {
+	return &sameDashboardV1Client{ClientInterface: c.ClientInterface.V1(), file: c.file}
+}
+
+type sameDashboardV1Client struct {
+	clientV1.ClientInterface
+	file string
+}
+
+func (c *sameDashboardV1Client) Dashboard(_ string) clientV1.DashboardInterface {
+	return &sameDashboard{file: c.file}
+}
+
+type sameDashboard struct {
+	clientV1.DashboardInterface
+	file string
+}
+
+func (d *sameDashboard) Get(name string) (*modelV1.Dashboard, error) {
+	entities, err := file.UnmarshalEntitiesFromFile(d.file)
+	if err != nil {
+		return nil, err
+	}
+	for _, entity := range entities {
+		if dashboard, ok := entity.(*modelV1.Dashboard); ok && dashboard.Metadata.Name == name {
+			return dashboard, nil
+		}
+	}
+	return nil, perseshttp.RequestNotFoundError
+}
 
 func TestDiffCMD(t *testing.T) {
 	outputFolder := t.TempDir()
+	sameDashboardFile := "../../../test/sample_resources/dashboard_without_project.json"
 	testSuite := []cmdTest.Suite{
 		{
 			Title:           "empty args",
@@ -53,6 +96,14 @@ func TestDiffCMD(t *testing.T) {
 			Config:               config.Config{Project: "perses", Dac: config.Dac{OutputFolder: outputFolder}},
 			IsErrorExpected:      false,
 			ExpectedRegexMessage: `^- project: testing\n  dashboard: node_exporter\n  status: UPDATED\n  diff: \S*testing-node_exporter\.diff`,
+		},
+		{
+			Title:                "diff a dashboard identical to the one of the API",
+			Args:                 []string{"-f", sameDashboardFile},
+			APIClient:            &sameDashboardClient{ClientInterface: fakeapi.New(), file: sameDashboardFile},
+			Config:               config.Config{Project: "perses", Dac: config.Dac{OutputFolder: outputFolder}},
+			IsErrorExpected:      false,
+			ExpectedRegexMessage: `^- project: perses\n  dashboard: node_exporter\n  status: UNCHANGED\s*$`,
 		},
 	}
 	cmdTest.ExecuteSuiteTest(t, NewCMD, testSuite)
