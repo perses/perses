@@ -44,7 +44,33 @@ kind: "GlobalDatasource"
 metadata:
   name: <string>
 spec: <Datasource specification>
+source: <Source specification> # Optional, read-only, server-managed
 ```
+
+### Source (read-only)
+
+`GlobalDatasource` objects created by a [datasource discovery](../configuration/datasource-discovery.md) carry a
+server-managed `source` field recording their origin. It is read-only: any value sent by a client on create or update is
+ignored. A datasource that was not created by a discovery (UI/percli/DaC, provisioning, or a pre-upgrade datasource) has
+no `source`.
+
+```yaml
+# Set when the datasource is managed by a discovery configuration.
+discovery:
+  # The unique name of the owning discovery configuration.
+  name: <string>
+  # The kind of discovery: "kubernetes" or "http".
+  type: <string>
+  # The timestamp of the most recent discovery cycle that produced this datasource (RFC 3339).
+  # It drives grace-period deletion: a datasource a discovery no longer produces is removed once
+  # now - last_seen exceeds the grace period (twice the discovery's refresh interval). A datasource
+  # that was adopted but not yet refreshed by a cycle has a zero last_seen and is never deleted on
+  # the basis of staleness.
+  last_seen: <RFC 3339 timestamp> # Optional
+```
+
+You can filter the list of global datasources by owning discovery with the `discovery_name` and `discovery_type` query
+parameters, e.g. `GET /api/v1/globaldatasources?discovery_name=<name>`.
 
 ## Datasource specification
 

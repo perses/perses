@@ -103,6 +103,17 @@ func New(conf config.Config, enablePprof bool, registry *prometheus.Registry, ba
 		runner.WithTaskHelpers(datasourceDiscoveryTasks...)
 	}
 
+	// Enable the orphan reconciler for discovered datasources. It is registered
+	// unconditionally (outside the "discovery configured" guard above) so that
+	// removing every discovery entry still cleans up the datasources those
+	// discoveries left behind. It only acts on discovery-owned rows, so it is a
+	// no-op when none exist. It is skipped only when the global datasource
+	// feature is disabled entirely (there can then be no datasources to reconcile).
+	if !conf.Datasource.Global.Disable {
+		orphanReconciler := discovery.NewOrphanReconciler(conf, dependencyManager.Service())
+		runner.WithTimerTasks(discovery.ReconcilerGracePeriod(conf), orphanReconciler)
+	}
+
 	// Enable the refresh of the RBAC permissions if the native provider is enabled.
 	if conf.Security.Authorization.Provider.Native.Enable {
 		rbacTask := refresh.New("RBAC permissions", persesDAO,

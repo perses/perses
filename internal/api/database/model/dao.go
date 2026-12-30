@@ -50,6 +50,10 @@ type DAO interface {
 	// The channel is closed when the streaming is finished or if an error occurs. The method returns an error if the streaming fails.
 	StreamRaw(query Query, ch chan<- json.RawMessage) error
 	Delete(kind modelV1.Kind, metadata modelAPI.Metadata) error
+	// DeleteIfJSONFieldEquals atomically deletes the resource only if the stored
+	// document's field at jsonPath (dotted, e.g. "source.discovery.last_seen")
+	// still equals expected; otherwise nothing is removed and it returns NotFound.
+	DeleteIfJSONFieldEquals(kind modelV1.Kind, metadata modelAPI.Metadata, jsonPath string, expected string) error
 	DeleteByQuery(query Query) error
 	HealthCheck() bool
 	GetLatestUpdateTime(kind []modelV1.Kind) (*string, error)

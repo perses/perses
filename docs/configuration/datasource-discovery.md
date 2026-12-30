@@ -7,6 +7,33 @@ them in your application.
 
 Note: This feature can only be used when registering Global Datasources.
 
+## Ownership and lifecycle
+
+Each discovery entry is identified by its unique `name`. Every Global Datasource a discovery creates is stamped with a
+server-managed `source.discovery` field recording the owning discovery name and type, and the time it was last produced
+(`last_seen`). This ownership drives the automatic lifecycle:
+
+- **Create / update:** on every refresh, a discovery creates the datasources it produces and updates the ones it already
+  owns. An unchanged datasource recently refreshed is left untouched (no needless write).
+- **Deletion after a grace period:** a datasource a discovery no longer produces is deleted once it has not been seen for
+  the grace period — **twice the discovery's `refresh_interval`**. A datasource that was adopted but never refreshed by a
+  cycle (zero `last_seen`) is never deleted on the basis of staleness.
+- **Adoption:** a datasource with no `source` (created through the UI/percli/DaC, provisioned, or discovered before this
+  field existed) is adopted the first time a discovery produces its name. A datasource owned by a **removed or renamed**
+  discovery entry is likewise adopted by whichever live discovery now produces its name — an update, so there is no
+  availability gap for the rename case.
+- **Collision with another live discovery:** if a datasource is already owned by a *different, still-configured* discovery,
+  the other discovery does not take it over; it logs a warning once and skips it.
+
+**Multi-replica safety.** Perses has no leader election: every API-server replica runs every discovery independently
+against the shared database. The `2 ×` grace margin absorbs a one-refresh-stale cross-replica read, so a replica with an
+older view never deletes a datasource another replica has just (re)created. Deletions are keyed strictly off
+`last_seen + grace`, never an immediate "owner disappeared" delete, which guarantees a renamed owner's first cycle adopts
+the row before any replica would consider it orphaned.
+
+Datasources left behind by a discovery entry that was removed entirely are cleaned up by a background reconciler on the
+same grace schedule, so you never need to delete stale discovered datasources by hand.
+
 ## HTTP Service Discovery
 
 Perses is able to discover datasources by querying an HTTP service that returns a list of Global Datasources.

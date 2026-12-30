@@ -98,6 +98,9 @@ func (d *dao) RawMetadataQuery(query databaseModel.Query, kind modelV1.Kind) ([]
 func (d *dao) Delete(kind modelV1.Kind, metadata modelAPI.Metadata) error {
 	return d.client.Delete(kind, metadata)
 }
+func (d *dao) DeleteIfJSONFieldEquals(kind modelV1.Kind, metadata modelAPI.Metadata, jsonPath string, expected string) error {
+	return d.client.DeleteIfJSONFieldEquals(kind, metadata, jsonPath, expected)
+}
 func (d *dao) DeleteByQuery(query databaseModel.Query) error {
 	return d.client.DeleteByQuery(query)
 }
