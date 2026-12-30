@@ -88,12 +88,14 @@ type ExposedModule struct {
 type GeneratedPlugin struct {
 	module.Plugin
 	PluginPascalName string
+	PluginKebabName  string
 }
 
 func toGeneratedPlugin(p module.Plugin) GeneratedPlugin {
 	return GeneratedPlugin{
 		Plugin:           p,
 		PluginPascalName: GetPascalCase(p.Spec.Name),
+		PluginKebabName:  GetKebabCase(p.Spec.Name),
 	}
 }
 
