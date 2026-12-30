@@ -567,6 +567,8 @@ func TestSanitizeAndValidateQuery_Quotes(t *testing.T) {
 		{name: "unclosed dollar-quoted string", drivers: postgres, query: "SELECT $x$a -- b"},
 		{name: "backslash at the end", drivers: allDrivers, query: `SELECT 'a -- b\`},
 		{name: "dollar quote with a non-ASCII tag", drivers: postgres, query: "SELECT $é1$a -- b$é1$, 2"},
+		{name: "$$ within an identifier starts no string", drivers: postgres, query: "SELECT 1 AS a$$b, '$$ -- x' AS v"},
+		{name: "dollar quote with an emoji as tag", drivers: postgres, query: "SELECT $😀$a -- b$😀$, 2"},
 		{name: "quote in a # comment", drivers: mysql, query: "SELECT 1 # it's\n-- c\nFROM t", expected: "SELECT 1 # it's\n\nFROM t"},
 	}
 
