@@ -435,6 +435,70 @@ describe('FolderContents virtualization', () => {
     expect(list).toHaveStyle({ paddingTop: '0px', paddingBottom: '22000px' });
   });
 
+  it('mounts and focuses the first row when tabbing forward into a list below the viewport', async () => {
+    viewport = mockListViewport({ innerHeight: 440, listTop: 5000 });
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, enabled: false },
+      },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={[ROOT_URL]}>
+          <button type="button">Before list</button>
+          <FolderContents items={makeDashboards(500)} projectName="myproject" rootFolder="root" folderPath={[]} />
+          <button type="button">After list</button>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+    const list = screen.getByRole('list', { name: 'Folder contents' });
+    expect(list).toHaveAttribute('tabindex', '0');
+
+    const beforeButton = screen.getByRole('button', { name: 'Before list' });
+    beforeButton.focus();
+
+    await userEvent.tab();
+
+    const firstLink = screen.getByRole('link', { name: 'dashboard-000' });
+    expect(firstLink).toHaveFocus();
+    expect(list).not.toHaveAttribute('tabindex');
+  });
+
+  it('mounts and focuses the last row when shift-tabbing backward into a list above the viewport', async () => {
+    viewport = mockListViewport({ innerHeight: 440, listTop: -30000 });
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, enabled: false },
+      },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={[ROOT_URL]}>
+          <button type="button">Before list</button>
+          <FolderContents items={makeDashboards(500)} projectName="myproject" rootFolder="root" folderPath={[]} />
+          <button type="button">After list</button>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+    const list = screen.getByRole('list', { name: 'Folder contents' });
+    expect(list).toHaveAttribute('tabindex', '0');
+
+    const afterButton = screen.getByRole('button', { name: 'After list' });
+    afterButton.focus();
+
+    await userEvent.tab({ shift: true });
+
+    const lastLink = screen.getByRole('link', { name: 'dashboard-499' });
+    expect(lastLink).toHaveFocus();
+    expect(list).not.toHaveAttribute('tabindex');
+  });
+
   it('clamps spacers and recovers when navigating to a smaller virtualized folder', () => {
     viewport = mockListViewport({ innerHeight: 440, listTop: -17600 });
     const queryClient = new QueryClient({

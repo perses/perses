@@ -65,6 +65,7 @@ interface FolderContentsListProps {
 
 function FolderContentsList({ rows, isMobile }: FolderContentsListProps): ReactElement {
   const listRef = useRef<HTMLUListElement>(null);
+  const pendingFocusEdgeRef = useRef<'first' | 'last' | undefined>(undefined);
   const totalCount = rows.length;
   const isVirtualized = totalCount >= VIRTUALIZATION_THRESHOLD;
 
@@ -121,14 +122,54 @@ function FolderContentsList({ rows, isMobile }: FolderContentsListProps): ReactE
   const start = isVirtualized ? Math.min(totalCount, Math.max(0, range.start)) : 0;
   const end = isVirtualized ? Math.max(start, Math.min(totalCount, range.end)) : totalCount;
   const visibleRows = isVirtualized ? rows.slice(start, end) : rows;
+  const visibleRowCount = visibleRows.length;
+  const isEmptySlice = isVirtualized && visibleRowCount === 0;
   const paddingTop = isVirtualized ? start * ROW_HEIGHT : 0;
   const paddingBottom = isVirtualized ? (totalCount - end) * ROW_HEIGHT : 0;
+
+  useLayoutEffect(() => {
+    const edge = pendingFocusEdgeRef.current;
+    if (!edge || visibleRowCount === 0) {
+      return;
+    }
+
+    const listEl = listRef.current;
+    if (!listEl) {
+      return;
+    }
+
+    const links = listEl.querySelectorAll<HTMLElement>('a');
+    const target = edge === 'first' ? links[0] : links[links.length - 1];
+    if (!target) {
+      return;
+    }
+
+    pendingFocusEdgeRef.current = undefined;
+    target.focus();
+    target.scrollIntoView?.({ block: 'nearest' });
+  }, [visibleRowCount]);
+
+  const handleEmptySliceFocus = (): void => {
+    if (!isEmptySlice) {
+      return;
+    }
+
+    if (start === 0 && end === 0) {
+      pendingFocusEdgeRef.current = 'first';
+      setRange({ start: 0, end: Math.min(totalCount, INITIAL_WINDOW_SIZE) });
+    } else {
+      pendingFocusEdgeRef.current = 'last';
+      setRange({ start: Math.max(0, totalCount - INITIAL_WINDOW_SIZE), end: totalCount });
+    }
+  };
 
   return (
     <List
       ref={listRef}
       disablePadding
       aria-label="Folder contents"
+      tabIndex={isEmptySlice ? 0 : undefined}
+      onFocus={isEmptySlice ? handleEmptySliceFocus : undefined}
       style={isVirtualized ? { paddingTop, paddingBottom, overflowAnchor: 'none' } : undefined}
     >
       {visibleRows.map(({ item, url, displayName, key }, offset) => (
