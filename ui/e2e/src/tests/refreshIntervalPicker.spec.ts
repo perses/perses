@@ -23,13 +23,13 @@ test.use({
 test.describe('Refresh Interval Picker', () => {
   test('defaults to Off', async ({ page, dashboardPage }) => {
     await expect(dashboardPage.refreshIntervalPicker).toContainText('Off');
-    expect(page.url()).toContain('refresh=0s');
+    await expect(page).toHaveURL(/refresh=0s/);
   });
   test.describe('can select refresh interval', () => {
     test('changing to 5s refresh', async ({ page, dashboardPage }) => {
       await dashboardPage.refreshIntervalPicker.click();
       await page.getByRole('option', { name: '5s', exact: true }).click();
-      expect(page.url()).toContain('refresh=5s');
+      await expect(page).toHaveURL(/refresh=5s/);
     });
   });
 });
