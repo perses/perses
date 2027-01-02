@@ -24,7 +24,7 @@ test.use({
 test.describe('Time Picker', () => {
   test('defaults to 6 hours', async ({ page, dashboardPage }) => {
     await expect(dashboardPage.timePicker).toContainText('6 hours');
-    expect(page.url()).toContain('start=6h');
+    await expect(page).toHaveURL(/start=6h/);
   });
 
   test.describe('can select a custom time range', () => {
@@ -92,8 +92,8 @@ test.describe('Time Picker', () => {
       const expectedStartMs = parseDateIntoTimeZone(expectedStart, timezoneId).valueOf();
       const expectedEndMs = parseDateIntoTimeZone(expectedEnd, timezoneId).valueOf();
 
-      expect(page.url()).toContain(`start=${expectedStartMs}`);
-      expect(page.url()).toContain(`end=${expectedEndMs}`);
+      await expect(page).toHaveURL(new RegExp(`start=${expectedStartMs}`));
+      await expect(page).toHaveURL(new RegExp(`end=${expectedEndMs}`));
     });
 
     test('using text input', async ({ page, dashboardPage, timezoneId }) => {
@@ -121,8 +121,8 @@ test.describe('Time Picker', () => {
       const expectedStartMs = parseDateIntoTimeZone(expectedStart, timezoneId).valueOf();
       const expectedEndMs = parseDateIntoTimeZone(expectedEnd, timezoneId).valueOf();
 
-      expect(page.url()).toContain(`start=${expectedStartMs}`);
-      expect(page.url()).toContain(`end=${expectedEndMs}`);
+      await expect(page).toHaveURL(new RegExp(`start=${expectedStartMs}`));
+      await expect(page).toHaveURL(new RegExp(`end=${expectedEndMs}`));
     });
 
     test('and cancel to keep the previous time range', async ({ dashboardPage, page }) => {
@@ -142,8 +142,8 @@ test.describe('Time Picker', () => {
 
       // Time picker shows the original time range.
       await expect(dashboardPage.timePicker).toContainText('6 hours');
-      expect(page.url()).toContain('start=6h');
-      expect(page.url()).not.toContain('end=now');
+      await expect(page).toHaveURL(/start=6h/);
+      await expect(page).not.toHaveURL(/end=now/);
     });
   });
 });

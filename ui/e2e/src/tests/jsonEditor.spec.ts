@@ -28,7 +28,7 @@ test.describe('Dashboard: EditJson', () => {
     await jsonInput.fill(JSON.stringify(updatedDefaultsDashboard));
     await dashboardPage.page.getByRole('button', { name: 'Apply', exact: true }).click();
     await dashboardPage.saveChanges();
-    await expect(page.url()).toContain('start=5m');
+    await expect(page).toHaveURL(/start=5m/);
     await expect(dashboardPage.timePicker).toContainText('Last 5 minutes');
     await expect(dashboardPage.page.getByTestId('variable-interval').getByRole('combobox')).toHaveValue('5m');
   });
