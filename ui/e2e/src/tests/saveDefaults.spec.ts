@@ -25,14 +25,14 @@ test.use({
 test.describe('Dashboard: Defaults', () => {
   test('can default to stored duration', async ({ page, dashboardPage }) => {
     await expect(dashboardPage.timePicker).toContainText('Last 1 hour');
-    await expect(page.url()).toContain('start=1h');
+    await expect(page).toHaveURL(/start=1h/);
   });
 
   test('can update default dashboard duration', async ({ page, dashboardPage }) => {
     // Change selected relative time range
     await dashboardPage.timePicker.click();
     await page.getByRole('option', { name: 'Last 6 hours' }).click();
-    await expect(page.url()).toContain('start=6h');
+    await expect(page).toHaveURL(/start=6h/);
 
     // Changed selected interval variable
     await expect(dashboardPage.getVariable('interval')).toHaveValue('1m');
@@ -61,13 +61,12 @@ test.describe('Dashboard: Defaults', () => {
       window.location.search = '';
     });
     await dashboardPage.refreshDashboard();
-    await expect(page.url()).toContain('start=6h');
+    await expect(page).toHaveURL(/start=6h/);
     await expect(dashboardPage.timePicker).toContainText('Last 6 hours');
     await expect(dashboardPage.getVariable('interval')).toHaveValue('5m');
 
     // Confirm text variable value is persisted
     const newTextVariableInput = await page.getByRole('textbox', { name: 'Text variable' });
-    const inputValue = await newTextVariableInput.inputValue();
-    await expect(inputValue).toContain(TEXT_VARIABLE_UPDATED_VALUE);
+    await expect(newTextVariableInput).toHaveValue(TEXT_VARIABLE_UPDATED_VALUE);
   });
 });
